@@ -1,0 +1,11 @@
+{
+  "name": "@bobpritchett/stroke-render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DBSC, width-profile, nib, contour, SVG, Canvas, and mesh rendering for variable-width strokes",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}

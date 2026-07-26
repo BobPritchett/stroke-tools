@@ -1,0 +1,46 @@
+# Roadmap
+
+## Milestone 1: contracts and geometry foundation
+
+- Define recording, derivation, stroke-model, and rendered-geometry TypeScript types.
+- Publish JSON Schema and migration conventions.
+- Port DBSC geometry from JavaScript to DOM-free TypeScript.
+- Import representative legacy examples as compatibility fixtures.
+- Establish unit, property, numerical, and visual testing.
+
+## Milestone 2: conventional profile strokes
+
+- Define centerline segments and arc-length parameterization.
+- Implement constant, knot-based, asymmetric, taper, and runtime profiles.
+- Implement explicit caps, joins, adaptive sampling, and diagnostics.
+- Add SVG and Canvas presentation adapters.
+
+## Milestone 3: high-fidelity browser input
+
+- Capture dispatched, raw-update, and coalesced Pointer Events without duplication.
+- Implement stable surface transforms and pointer-capture lifecycle handling.
+- Add deterministic velocity and pressure-inference processors.
+- Export validated recordings locally.
+
+## Milestone 4: interactive lab
+
+- Load local and curated fixtures.
+- Compare processors and renderers side by side.
+- Inspect sample timelines, pressure, velocity, disks, profiles, contours, and diagnostics.
+- Run and review visual regressions and benchmarks.
+
+## Milestone 5: public capture deployment
+
+- Implement versioned tasks and participant consent.
+- Deploy React and Worker API with D1, private R2, Turnstile, and anonymous sessions.
+- Add participant self-service listing/deletion and administrator review/export.
+- Promote reviewed recordings into separately licensed corpus releases.
+
+## Milestone 6: reusable React UI
+
+- Publish headless capture hooks.
+- Add controlled and uncontrolled drawing/signature components.
+- Support undo, redo, clear, stroke deletion, resize-safe coordinates, and exports.
+- Add optional selection and control-point/profile editing.
+
+Package publication begins only after package ownership, naming, public API review, automated tests, and provenance-enabled release automation are ready.
