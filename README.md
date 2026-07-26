@@ -32,6 +32,7 @@ Curated, redistributable recordings live in the separate `stroke-fixtures` repos
 
 - [Architecture](docs/architecture.md)
 - [Stroke data model](docs/data-model.md)
+- [Recording and lab-case file formats](docs/file-formats.md)
 - [Browser input capture](docs/input-capture.md)
 - [Rendering architecture](docs/rendering.md)
 - [Variable-stroke types and techniques](docs/stroke-techniques.md)
@@ -43,7 +44,11 @@ Curated, redistributable recordings live in the separate `stroke-fixtures` repos
 
 ## Status
 
-Initial architecture and repository scaffold. The `stroke-tools` package name has been selected, but its public API is not yet stable and nothing has been published.
+The initial `stroke-tools/data` implementation now provides versioned recording
+and lab-case types, JSON Schemas, runtime validation, canonical serialization,
+migration hooks, and validated synthetic examples. Rendering, capture, and UI
+entry points remain planned. The public API is not yet stable and nothing has
+been published.
 
 ## License
 

@@ -1,0 +1,35 @@
+{
+  "schema": "https://stroke.tools/schemas/recording/0.1.0",
+  "schemaVersion": "0.1.0",
+  "kind": "stroke-recording",
+  "id": "synthetic-oriented-convex-nib",
+  "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+  "surface": { "logicalWidth": 320, "logicalHeight": 200 },
+  "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false, "pointerTypes": ["pen"] },
+  "preview": { "rendererId": "preview.nib", "rendererVersion": "0.1.0", "quality": "interactive", "options": {} },
+  "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
+  "strokes": [
+    {
+      "id": "convex-nib-1",
+      "captureToolState": {
+        "toolId": "calligraphic-pen",
+        "colorSelection": { "kind": "explicit", "paletteId": "blue", "color": { "colorSpace": "srgb", "components": [0, 0.3, 1], "alpha": 1 } },
+        "nominalWidth": 20,
+        "opacity": 1,
+        "blendMode": "source-over",
+        "nib": {
+          "kind": "convex-polygon",
+          "points": [{ "x": -0.5, "y": -0.15 }, { "x": 0.5, "y": -0.15 }, { "x": 0.5, "y": 0.15 }, { "x": -0.5, "y": 0.15 }],
+          "origin": { "x": 0.1, "y": 0 }
+        }
+      },
+      "endReason": "up",
+      "samples": [
+        { "sequence": 0, "time": 0, "phase": "down", "source": "dispatched", "clientX": 70, "clientY": 140, "pressure": 0.4, "tiltX": 25, "tiltY": 10, "twist": 25, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+        { "sequence": 1, "time": 12, "phase": "move", "source": "dispatched", "clientX": 130, "clientY": 60, "pressure": 0.6, "tiltX": 25, "tiltY": 10, "twist": 25, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+        { "sequence": 2, "time": 24, "phase": "move", "source": "dispatched", "clientX": 210, "clientY": 140, "pressure": 0.8, "tiltX": 25, "tiltY": 10, "twist": 25, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+        { "sequence": 3, "time": 36, "phase": "up", "source": "dispatched", "clientX": 270, "clientY": 60, "pressure": 0.5, "tiltX": 25, "tiltY": 10, "twist": 25, "buttons": 0, "pointerType": "pen", "isPrimary": true }
+      ]
+    }
+  ]
+}

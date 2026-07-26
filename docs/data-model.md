@@ -112,12 +112,12 @@ Mouse input commonly reports a constant active pressure rather than a sensor mea
 ```ts
 interface Derivation {
   id: string;
-  sourceId: string;
-  processor: string;
+  sourceIds: string[];
+  processorId: string;
   processorVersion: string;
-  options: unknown;
-  createdAt: string;
-  result: unknown;
+  options: JsonObject;
+  createdAt?: string;
+  result: JsonValue;
 }
 ```
 
@@ -163,3 +163,9 @@ when authored explicitly.
 ## Versioning
 
 The serialized root has a schema identifier and semantic schema version. Readers validate before use and migrate old documents through explicit, tested transformations. Unknown fields are retained when practical so a round trip does not silently discard future data.
+
+The implemented prerelease recording and lab-case format is `0.1.0`; see
+[Recording and Lab-Case File Formats](file-formats.md). Current-version readers
+are strict about unknown fields. A future migration may preserve fields from an
+older version explicitly, but a reader must not silently accept fields whose
+meaning it does not understand.

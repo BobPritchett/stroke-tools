@@ -10,50 +10,19 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
+  "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": "./dist/index.js"
     },
     "./data": {
       "types": "./dist/data.d.ts",
-      "import": "./dist/data.js",
-      "require": "./dist/data.cjs"
+      "import": "./dist/data.js"
     },
-    "./input": {
-      "types": "./dist/input.d.ts",
-      "import": "./dist/input.js",
-      "require": "./dist/input.cjs"
-    },
-    "./render": {
-      "types": "./dist/render.d.ts",
-      "import": "./dist/render.js",
-      "require": "./dist/render.cjs"
-    },
-    "./render/dbsc": {
-      "types": "./dist/render/dbsc.d.ts",
-      "import": "./dist/render/dbsc.js",
-      "require": "./dist/render/dbsc.cjs"
-    },
-    "./render/profile": {
-      "types": "./dist/render/profile.d.ts",
-      "import": "./dist/render/profile.js",
-      "require": "./dist/render/profile.cjs"
-    },
-    "./render/nib": {
-      "types": "./dist/render/nib.d.ts",
-      "import": "./dist/render/nib.js",
-      "require": "./dist/render/nib.cjs"
-    },
-    "./react": {
-      "types": "./dist/react.d.ts",
-      "import": "./dist/react.js",
-      "require": "./dist/react.cjs"
-    }
+    "./schemas/recording.schema.json": "./dist/schemas/recording.schema.json",
+    "./schemas/lab-case.schema.json": "./dist/schemas/lab-case.schema.json"
   },
   "peerDependencies": {
     "react": ">=18"
@@ -65,5 +34,19 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "scripts": {
+    "build": "tsx scripts/clean.ts && tsc -p tsconfig.json && tsx scripts/write-schemas.ts",
+    "check": "tsc -p tsconfig.test.json",
+    "test": "tsx --test test/**/*.test.ts",
+    "examples:validate": "tsx scripts/validate-examples.ts"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "4.23.1",
+    "typescript": "7.0.2"
   }
 }

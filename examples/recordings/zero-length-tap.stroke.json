@@ -1,0 +1,29 @@
+{
+  "schema": "https://stroke.tools/schemas/recording/0.1.0",
+  "schemaVersion": "0.1.0",
+  "kind": "stroke-recording",
+  "id": "synthetic-zero-length-tap",
+  "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+  "surface": { "logicalWidth": 320, "logicalHeight": 200 },
+  "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false },
+  "preview": { "rendererId": "preview.nib", "rendererVersion": "0.1.0", "quality": "interactive", "options": {} },
+  "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
+  "strokes": [
+    {
+      "id": "tap-1",
+      "captureToolState": {
+        "toolId": "pen",
+        "colorSelection": { "kind": "explicit", "paletteId": "black", "color": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 1 } },
+        "nominalWidth": 24,
+        "opacity": 1,
+        "blendMode": "source-over",
+        "nib": { "kind": "round" }
+      },
+      "endReason": "up",
+      "samples": [
+        { "sequence": 0, "time": 0, "phase": "down", "source": "dispatched", "clientX": 160, "clientY": 100, "pressure": 0.6, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+        { "sequence": 1, "time": 12, "phase": "up", "source": "dispatched", "clientX": 160, "clientY": 100, "pressure": 0.6, "buttons": 0, "pointerType": "pen", "isPrimary": true }
+      ]
+    }
+  ]
+}

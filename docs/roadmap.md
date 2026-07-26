@@ -9,8 +9,10 @@ governing defaults are in
 
 ## Milestone 1: contracts and geometry foundation
 
-- Define recording, derivation, stroke-model, and rendered-geometry TypeScript types.
-- Publish JSON Schema and migration conventions.
+- Implemented foundation: recording and lab-case TypeScript types, JSON Schemas,
+  runtime and semantic validation, canonical serialization, migration hooks,
+  automatic example discovery, and synthetic fixtures.
+- Next: define editable stroke-model and rendered-geometry TypeScript types.
 - Port DBSC geometry from JavaScript to DOM-free TypeScript, with new
   mathematical behavior as the default and an explicit legacy mode.
 - Implement the baseline symmetric/asymmetric arc-length profile renderer.

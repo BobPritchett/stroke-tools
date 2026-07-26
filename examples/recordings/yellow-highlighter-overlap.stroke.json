@@ -1,0 +1,47 @@
+{
+  "schema": "https://stroke.tools/schemas/recording/0.1.0",
+  "schemaVersion": "0.1.0",
+  "kind": "stroke-recording",
+  "id": "synthetic-yellow-highlighter-overlap",
+  "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+  "surface": { "logicalWidth": 320, "logicalHeight": 200 },
+  "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false, "pointerTypes": ["mouse"] },
+  "preview": { "rendererId": "preview.highlighter", "rendererVersion": "0.1.0", "presetId": "yellow-highlighter", "quality": "interactive", "options": { "coverageAware": true } },
+  "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
+  "strokes": [
+    {
+      "id": "highlight-1",
+      "captureToolState": {
+        "toolId": "highlighter",
+        "presetId": "yellow-highlighter",
+        "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } },
+        "nominalWidth": 28,
+        "opacity": 0.35,
+        "blendMode": "source-over",
+        "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 }
+      },
+      "endReason": "up",
+      "samples": [
+        { "sequence": 0, "time": 0, "phase": "down", "source": "dispatched", "clientX": 40, "clientY": 85, "buttons": 1, "pointerType": "mouse", "isPrimary": true },
+        { "sequence": 1, "time": 24, "phase": "up", "source": "dispatched", "clientX": 280, "clientY": 115, "buttons": 0, "pointerType": "mouse", "isPrimary": true }
+      ]
+    },
+    {
+      "id": "highlight-2",
+      "captureToolState": {
+        "toolId": "highlighter",
+        "presetId": "yellow-highlighter",
+        "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } },
+        "nominalWidth": 28,
+        "opacity": 0.35,
+        "blendMode": "source-over",
+        "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 }
+      },
+      "endReason": "up",
+      "samples": [
+        { "sequence": 0, "time": 40, "phase": "down", "source": "dispatched", "clientX": 40, "clientY": 115, "buttons": 1, "pointerType": "mouse", "isPrimary": true },
+        { "sequence": 1, "time": 64, "phase": "up", "source": "dispatched", "clientX": 280, "clientY": 85, "buttons": 0, "pointerType": "mouse", "isPrimary": true }
+      ]
+    }
+  ]
+}
