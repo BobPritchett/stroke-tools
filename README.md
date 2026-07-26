@@ -4,14 +4,21 @@ TypeScript tools for capturing, processing, editing, and rendering variable-widt
 
 The project is organized around one durable rule: raw pointer input is preserved as immutable source data, while normalization, pressure inference, curve fitting, editing, and rendering are versioned derivations that can be reproduced later.
 
-## Planned packages
+## Planned npm package
 
-- `@bobpritchett/stroke-data`: shared types, schemas, codecs, validation, and migrations.
-- `@bobpritchett/stroke-input`: browser Pointer Events capture and input normalization.
-- `@bobpritchett/stroke-render`: DBSC, centerline/width-profile, nib, SVG, Canvas, and mesh rendering.
-- `@bobpritchett/react-stroke`: React hooks and drawing/signature components.
+The code will eventually be published as one unscoped package, `stroke-tools`. Internal modules remain independently importable through subpath exports:
 
-The npm scope is provisional until ownership is confirmed and the names are published.
+```ts
+import type { StrokeDocument } from "stroke-tools/data";
+import { capturePointerStrokes } from "stroke-tools/input";
+import { renderDBSC } from "stroke-tools/render/dbsc";
+import { renderProfileStroke } from "stroke-tools/render/profile";
+import { StrokePad } from "stroke-tools/react";
+```
+
+The root entry point will expose only the small, environment-neutral common API. React, browser input, and individual renderers will not be re-exported from the root.
+
+The package is marked private until a meaningful first release is ready. npm does not reserve unscoped names without publication, so `stroke-tools` is selected but not yet reserved in the registry.
 
 ## Applications
 
@@ -34,7 +41,7 @@ Curated, redistributable recordings live in the separate `stroke-fixtures` repos
 
 ## Status
 
-Initial architecture and repository scaffold. Public APIs and package names are not yet stable.
+Initial architecture and repository scaffold. The `stroke-tools` package name has been selected, but its public API is not yet stable and nothing has been published.
 
 ## License
 

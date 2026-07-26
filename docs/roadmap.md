@@ -43,4 +43,4 @@
 - Support undo, redo, clear, stroke deletion, resize-safe coordinates, and exports.
 - Add optional selection and control-point/profile editing.
 
-Package publication begins only after package ownership, naming, public API review, automated tests, and provenance-enabled release automation are ready.
+Publication of the single `stroke-tools` package begins only after a meaningful minimum API, public API review, automated tests, tarball inspection, and provenance-enabled release automation are ready. The repository does not publish a placeholder merely to claim the unscoped name.

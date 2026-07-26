@@ -29,23 +29,33 @@ Pointer Events
 
 The raw recording and every derivation remain distinguishable. Rendering must not require a DOM unless a presentation adapter explicitly targets one.
 
-## Workspace boundaries
+## Package and module boundaries
 
-### `stroke-data`
+The public code ships as one npm package, `stroke-tools`. Source modules and subpath exports preserve architectural boundaries without multiplying package versions.
+
+### `stroke-tools/data`
 
 Owns stable interchange types, JSON Schema, runtime validation, migrations, identifiers, and canonical serialization. It contains no browser capture and no renderer.
 
-### `stroke-input`
+### `stroke-tools/input`
 
 Turns browser Pointer Events into raw recordings and normalized samples. It owns coordinate transforms, event provenance, capability observation, velocity calculation, and inferred-pressure processors.
 
-### `stroke-render`
+### `stroke-tools/render` and renderer subpaths
 
-Owns pure numerical geometry. Renderer entry points consume explicit models and return contours, meshes, samples, and diagnostics. SVG strings are an adapter output rather than the internal representation.
+Own pure numerical geometry. Renderer entry points consume explicit models and return contours, meshes, samples, and diagnostics. SVG strings are adapter output rather than the internal representation. Individual DBSC, profile, and nib entry points prevent consumers from loading renderers they do not use.
 
-### `react-stroke`
+### `stroke-tools/react`
 
-Owns React hooks and components. It composes the other packages but does not reimplement capture or geometry.
+Owns React hooks and components. React is an optional peer dependency. This entry point composes the other modules but does not reimplement capture or geometry, and it is never imported by the root entry point.
+
+### Packaging rules
+
+- Build every public subpath as an independent ESM entry point, with CommonJS compatibility while it remains useful.
+- Mark the package `sideEffects: false` and keep modules free of import-time behavior.
+- Do not create a root barrel that eagerly imports browser, React, or all rendering modules.
+- Keep test fixtures, corpus data, development applications, and optional heavyweight assets outside the published tarball.
+- Split a module into another npm package only when it develops a genuinely independent release cadence, heavyweight dependency, incompatible runtime, or peer-dependency burden.
 
 ### Applications
 
@@ -53,6 +63,6 @@ The capture app collects recordings through versioned tasks. The lab compares pr
 
 ## Repository strategy
 
-Code and deployable applications share this monorepo because schema and API changes must be coordinated. Curated fixture data uses a separate repository because its provenance, consent, license, review, and release cadence differ from code.
+The package and deployable applications share this monorepo because schema and API changes must be coordinated. Curated fixture data uses a separate repository because its provenance, consent, license, review, and release cadence differ from code.
 
-Existing `dbsc-svg` and `variable-width-strokes` repositories remain available during migration. Stable functionality will move into packages here; later releases can provide compatibility adapters and migration guidance.
+Existing `dbsc-svg` and `variable-width-strokes` repositories remain available during migration. Stable functionality will move into modules here; later releases can provide compatibility adapters and migration guidance.
