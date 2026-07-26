@@ -8,8 +8,12 @@ Stroke Tools supports several independent concerns without binding them to one r
 - Preservation of raw recordings for future processing experiments.
 - Hardware pressure and velocity-inferred pressure.
 - Disk B-spline curves (DBSC).
+- XBSC and other extensible variable-stroke models as their mathematical
+  contracts are established from reference material.
 - Centerline paths with traditional width profiles or runtime width functions.
-- Asymmetric and oriented nib models.
+- Circular, asymmetric, oriented, and custom nib models.
+- Continuous swept envelopes and brushes stamped along a trajectory.
+- Translucent media, overlap accumulation, and highlighter-style ink spread.
 - SVG, Canvas, and mesh output.
 - Optional editing and reusable React components.
 - A public capture application and an interactive rendering lab.
@@ -23,7 +27,7 @@ Pointer Events
     -> versioned signal processing and curve fitting
     -> editable stroke model
     -> renderer
-    -> numeric contours/mesh
+    -> numeric contours/mesh/stamps/coverage
     -> SVG, Canvas, or other presentation adapters
 ```
 
@@ -43,7 +47,15 @@ Turns browser Pointer Events into raw recordings and normalized samples. It owns
 
 ### `stroke-tools/render` and renderer subpaths
 
-Own pure numerical geometry. Renderer entry points consume explicit models and return contours, meshes, samples, and diagnostics. SVG strings are adapter output rather than the internal representation. Individual DBSC, profile, and nib entry points prevent consumers from loading renderers they do not use.
+Own pure numerical geometry and paint-deposition descriptions. Renderer entry
+points consume explicit models and return the numerical form appropriate to the
+strategy: contours, meshes, stamp instances, coverage or accumulation data,
+samples, and diagnostics. SVG strings, Canvas commands, and composited pixels
+are adapter output rather than the internal representation. Renderer-specific
+entry boundaries must prevent consumers from loading strategies they do not
+use. XBSC and stamped brushes remain distinct tagged models even if their
+eventual entry points are grouped beneath an existing renderer subpath. Adding
+another public subpath requires a separate package-surface decision.
 
 ### `stroke-tools/react`
 
@@ -51,11 +63,19 @@ Owns React hooks and components. React is an optional peer dependency. This entr
 
 ### Packaging rules
 
-- Build every public subpath as an independent ESM entry point, with CommonJS compatibility while it remains useful.
+- Build every public subpath as an independent ESM entry point. ESM is
+  canonical; add CommonJS only in response to demonstrated consumer demand.
 - Mark the package `sideEffects: false` and keep modules free of import-time behavior.
 - Do not create a root barrel that eagerly imports browser, React, or all rendering modules.
 - Keep test fixtures, corpus data, development applications, and optional heavyweight assets outside the published tarball.
+- Permit optional isolated WebAssembly engines behind the same typed,
+  deterministic contracts as TypeScript implementations. Unrelated entry
+  points must not load them, and the baseline package remains usable without
+  WebAssembly.
 - Split a module into another npm package only when it develops a genuinely independent release cadence, heavyweight dependency, incompatible runtime, or peer-dependency burden.
+
+The initial runtime support target is Node.js 22 or newer and evergreen browsers
+with Pointer Events.
 
 ### Applications
 

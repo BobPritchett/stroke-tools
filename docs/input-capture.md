@@ -12,6 +12,9 @@ Use Pointer Events as the common browser API.
 6. Ingest synchronously and render on `requestAnimationFrame`.
 
 The collector must prevent duplicate samples when a browser emits overlapping raw, coalesced, and dispatched streams.
+The preview may consume predicted events, but the recording stores the preview
+algorithm or preset, version, effective parameters, and quality mode. Predicted
+samples never enter the canonical raw stroke.
 
 ## Coordinates
 
@@ -32,3 +35,7 @@ Velocity-inferred pressure is a derived signal. The initial model should conside
 ## Surface behavior
 
 Use `touch-action: none` only on the active drawing surface. Prevent unwanted selection and scrolling without disabling normal navigation elsewhere. The UI must make cancel, undo, clear, and submission boundaries unambiguous.
+
+Capture tool settings are snapshotted on `pointerdown` and remain fixed until
+`pointerup`, `pointercancel`, or lost pointer capture. UI changes during that
+interval affect the next stroke.

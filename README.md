@@ -34,6 +34,8 @@ Curated, redistributable recordings live in the separate `stroke-fixtures` repos
 - [Stroke data model](docs/data-model.md)
 - [Browser input capture](docs/input-capture.md)
 - [Rendering architecture](docs/rendering.md)
+- [Variable-stroke types and techniques](docs/stroke-techniques.md)
+- [Initial implementation decisions](docs/implementation-decisions.md)
 - [Capture tasks](docs/capture-tasks.md)
 - [Cloudflare deployment](docs/cloudflare-deployment.md)
 - [Roadmap](docs/roadmap.md)

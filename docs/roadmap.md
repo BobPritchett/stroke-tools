@@ -1,10 +1,20 @@
 # Roadmap
 
+The first deliverable is a thin end-to-end path through immutable and normalized
+data, DBSC and profile rendering, numerical geometry, SVG adaptation, curated
+fixtures, and minimal browser capture. Later milestones deepen each subsystem
+without postponing integration until every advanced feature is complete. The
+governing defaults are in
+[Initial Implementation Decisions](implementation-decisions.md).
+
 ## Milestone 1: contracts and geometry foundation
 
 - Define recording, derivation, stroke-model, and rendered-geometry TypeScript types.
 - Publish JSON Schema and migration conventions.
-- Port DBSC geometry from JavaScript to DOM-free TypeScript.
+- Port DBSC geometry from JavaScript to DOM-free TypeScript, with new
+  mathematical behavior as the default and an explicit legacy mode.
+- Implement the baseline symmetric/asymmetric arc-length profile renderer.
+- Add numerical-to-SVG adaptation and a minimal Pointer Events capture path.
 - Import representative legacy examples as compatibility fixtures.
 - Establish unit, property, numerical, and visual testing.
 
@@ -14,6 +24,21 @@
 - Implement constant, knot-based, asymmetric, taper, and runtime profiles.
 - Implement explicit caps, joins, adaptive sampling, and diagnostics.
 - Add SVG and Canvas presentation adapters.
+
+## Milestone 2a: brush deposition and translucent media
+
+- Define deterministic brush stamps, spacing, orientation, and dynamic response.
+- Represent material color, opacity, blend mode, and overlap accumulation.
+- Implement a traditional highlighter preset with testable ink buildup and
+  optional velocity-driven spread or deposition.
+- Add numerical coverage fixtures and raster visual regression cases.
+
+## Milestone 2b: XBSC geometry
+
+- Define XBSC as its own tagged model without DBSC-specific assumptions.
+- Implement published independent side radii, transitions, and cap functions.
+- Add independent side colors and diffusion behavior only after the geometry
+  stage has a reviewed contract and numerical fixtures.
 
 ## Milestone 3: high-fidelity browser input
 

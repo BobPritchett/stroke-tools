@@ -9,7 +9,11 @@ SVG path strings are convenient but obscure geometry, complicate numerical testi
 
 ## Decision
 
-Renderers return numeric contours, optional meshes and centerlines, plus diagnostics. SVG, Canvas, and other targets are adapters.
+Renderers return numerical render data appropriate to their strategy: contours,
+optional meshes and centerlines, stamp instances, coverage or accumulation
+data, and diagnostics. SVG, Canvas, raster compositing, and other targets are
+adapters. The shared contract does not require a stamped or translucent medium
+to collapse into a single outline before presentation.
 
 ## Consequences
 

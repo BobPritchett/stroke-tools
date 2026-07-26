@@ -22,6 +22,13 @@ Text tasks record the rendered target rectangles, font information, line layout,
 
 Participants should not enter a real signature or other identifying text in public corpus tasks.
 
+Research capture tasks may offer a compact palette including black, red, blue,
+green, yellow, and brown. The participant can change the selection between
+strokes so color can carry meaning within a drawing. The task UI also has an
+ordinary default state: strokes drawn in that state are recorded as having no
+explicit color rather than being labeled with the color used to display the
+default. An explicit black selection remains distinguishable from that default.
+
 ### Calibration and dynamics
 
 - Slow and fast straight lines.
@@ -33,4 +40,19 @@ Participants should not enter a real signature or other identifying text in publ
 
 ## Task results
 
-A result refers to the exact task definition and contains raw strokes, surface transforms, observed browser capabilities, optional self-reported hardware, completion state, and consent flags. Scoring and interpretation are later derivations.
+A result refers to the exact task definition and contains raw strokes, per-stroke
+capture color choices, surface transforms, observed browser capabilities,
+optional self-reported hardware, completion state, and consent flags. The task
+definition records the palette identifiers and concrete color values presented
+to the participant. Scoring and interpretation are later derivations.
+
+Each stroke snapshots its complete capture tool state at pointer down and keeps
+that state fixed through termination. The snapshot includes tool and preset
+identifiers, whether color was default or explicit, palette identifier and
+concrete color where applicable, nominal size, opacity, nib, blend mode, and all
+other settings that affect the displayed mark. A setting change during an
+active stroke applies to the next stroke.
+
+The result also identifies the visible preview algorithm or preset, its version,
+effective parameters, and quality mode. This lets later studies distinguish raw
+input from the visual feedback that may have influenced the participant.
