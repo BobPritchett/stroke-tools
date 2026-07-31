@@ -1,0 +1,57 @@
+{
+  "schema": "https://stroke.tools/schemas/lab-case/0.2.0",
+  "schemaVersion": "0.2.0",
+  "kind": "stroke-lab-case",
+  "id": "case-xbsc-asymmetric-caps",
+  "title": "XBSC asymmetric radii and caps",
+  "description": "Geometry-only XBSC with independently varying side radii, a flat start cap, and a pointed end cap.",
+  "tags": ["xbsc", "asymmetric", "caps", "geometry"],
+  "recording": {
+    "schema": "https://stroke.tools/schemas/recording/0.2.0",
+    "schemaVersion": "0.2.0",
+    "kind": "stroke-recording",
+    "id": "case-recording-xbsc-asymmetric-caps",
+    "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+    "timing": { "clock": "synthetic", "unit": "milliseconds", "origin": "recording-start", "resolution": 1 },
+    "surface": { "logicalWidth": 320, "logicalHeight": 200 },
+    "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false },
+    "preview": { "rendererId": "preview.profile", "rendererVersion": "0.1.0", "quality": "interactive", "options": { "nominalOnly": true } },
+    "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
+    "strokes": [
+      {
+        "id": "xbsc-source-gesture",
+        "captureToolState": { "toolId": "pen", "colorSelection": { "kind": "default" }, "nominalWidth": 4, "opacity": 1, "blendMode": "source-over", "nib": { "kind": "round" } },
+        "endReason": "up",
+        "samples": [
+          { "sequence": 0, "time": 0, "phase": "down", "source": "dispatched", "clientX": 40, "clientY": 120, "pressure": 0.35, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+          { "sequence": 1, "time": 20, "phase": "move", "source": "dispatched", "clientX": 110, "clientY": 55, "pressure": 0.7, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+          { "sequence": 2, "time": 40, "phase": "move", "source": "dispatched", "clientX": 210, "clientY": 145, "pressure": 0.5, "buttons": 1, "pointerType": "pen", "isPrimary": true },
+          { "sequence": 3, "time": 60, "phase": "up", "source": "dispatched", "clientX": 280, "clientY": 80, "pressure": 0.6, "buttons": 0, "pointerType": "pen", "isPrimary": true }
+        ]
+      }
+    ]
+  },
+  "pipeline": {
+    "processors": [],
+    "model": {
+      "kind": "xbsc-geometry",
+      "options": {
+        "degree": 3,
+        "controlPoints": [
+          { "position": { "x": 40, "y": 120 }, "leftRadius": 8, "rightRadius": 20 },
+          { "position": { "x": 110, "y": 55 }, "leftRadius": 24, "rightRadius": 7 },
+          { "position": { "x": 210, "y": 145 }, "leftRadius": 10, "rightRadius": 26 },
+          { "position": { "x": 280, "y": 80 }, "leftRadius": 18, "rightRadius": 8 }
+        ],
+        "startCap": { "kind": "flat" },
+        "endCap": { "kind": "pointed", "length": 24 }
+      }
+    },
+    "renderer": { "id": "render.xbsc.geometry", "version": "0.1.0", "options": { "tolerance": 0.15, "baseSamples": 16, "maxDepth": 12, "maxSamples": 4096, "capSegments": 16, "admissibilityMargin": 0, "fillRule": "nonzero", "fill": "#6b4cc2" } }
+  },
+  "view": { "overlays": ["centerline", "diagnostics"], "quality": "interactive" },
+  "expectations": [
+    { "id": "independent-side-radii", "kind": "numeric", "value": { "startLeftRadius": 8, "startRightRadius": 20, "endLeftRadius": 18, "endRightRadius": 8 }, "absoluteTolerance": 0.000000000001 },
+    { "id": "geometry-capability", "kind": "topology", "value": { "capability": "xbsc.geometry.v1", "outerContours": 1, "holes": 0 } }
+  ]
+}

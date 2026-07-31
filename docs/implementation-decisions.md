@@ -14,14 +14,15 @@ recommended behavior, and permitted behavior respectively.
 
 ## Delivery and compatibility
 
-1. The first end-to-end slice must cover immutable and normalized data,
-   DBSC and centerline/profile numerical rendering, SVG adaptation, curated
-   fixtures, and a minimal capture path. Advanced media build on that working
-   vertical path.
-2. The DBSC renderer uses the documented mathematical behavior by default. An
-   explicit legacy mode preserves relevant `dbsc-svg` behavior for migration
-   and comparison; legacy approximations do not silently become the new
-   mathematical contract.
+1. The first integrated geometry slice covers immutable and normalized data, a
+   centerline/profile numerical renderer, structured diagnostics, SVG
+   adaptation, one tracked case, and lab inspection. Its acceptance boundary is
+   defined in [Initial Delivery Scope](scope.md). DBSC and live capture are
+   subsequent slices rather than parallel requirements for this one.
+2. DBSC methods use exact, documented identifiers. Mathematical behavior is
+   distinct from predecessor compatibility behavior. Compatibility records the
+   `dbsc-svg` source version and named source method; a single `legacy` boolean
+   is not a valid public contract.
 3. XBSC ships in stages. The first stage implements the published independent
    side geometry, transitions, and cap functions. A later stage adds its
    independent side-color and diffusion behavior. Partial support must be named
@@ -120,27 +121,49 @@ recommended behavior, and permitted behavior respectively.
     deterministic contracts as TypeScript implementations. The baseline package
     remains usable without WebAssembly, and heavyweight engines must not be
     loaded by unrelated entry points.
-27. Initial performance targets are less than 8 ms of incremental renderer work
-    per preview frame and less than 50 ms for ordinary post-stroke finalization
-    on representative fixtures and documented reference hardware. Publication
-    export is tolerance-driven rather than frame-budget-driven. Benchmarks must
-    report fixture size, environment, warm-up, and quality settings.
+27. The planning objectives are less than 8 ms of incremental renderer work per
+    preview frame and less than 50 ms for ordinary post-stroke finalization.
+    They are not pass/fail acceptance gates until a benchmark manifest records
+    exact fixture IDs and sizes, CPU, operating system, runtime or browser,
+    target refresh rate, warm-up, sample count, percentile, and quality settings.
+    Preview results also report the remaining frame budget; publication export
+    is tolerance-driven rather than frame-budget-driven.
 28. The initial supported environments are Node.js 22 or newer and evergreen
     browsers with Pointer Events. ESM is canonical. CommonJS output is added only
     when demonstrated consumer demand justifies its maintenance and test cost.
 29. Cross-engine determinism is tolerance-bounded for floating-point geometry.
     Serialized source data, seeds, option resolution, topology decisions, and
-    discrete diagnostics must be exact; coordinates and derived measurements
-    must fall within documented absolute or relative tolerances.
+    diagnostic codes must be exact. Human-readable diagnostic messages are not
+    canonical. Coordinates and derived measurements must fall within documented
+    absolute or relative tolerances.
 30. Tests derived from research use independently constructed numerical cases
     and consented, redistributable fixtures. They record provenance, algorithm
     version, options, and tolerances without copying copyrighted source material
     or relying solely on opaque output snapshots.
 
+## Task collection boundary
+
+31. Participant capture uses no account, cookie, persistent browser storage, or
+    durable participant identifier. Any temporary Worker authorization token is
+    held only in page memory and is forgotten when the page session ends.
+32. Known-task capture displays a versioned disclosure that submitted input is
+    stored and used for training and testing. Disclosure presentation is
+    sufficient; the drawing surface does not require an acknowledgement
+    checkbox. Tasks prohibit real signatures, names, contact details, and other
+    personal information.
+33. Playground capture is memory-only and has no submission path. It is excluded
+    from storage, upload, review, training, and testing in both UI and typed
+    submission contracts.
+34. A task submission retains exact task ID, revision, content hash, disclosure
+    ID/version, data-use options, and source recording identity. These fields do
+    not replace or mutate raw Pointer Events samples.
+
 ## Implementation consequence
 
-The first implementation phase can now define types and tests against these
-policies without reopening them as incidental code-review questions. Topics
-that remain exploratory, such as non-convex nib envelopes, diffusion solving,
-implicit fields, textured ribbons, and physical-media simulation, require their
-own scoped specifications before becoming public compatibility commitments.
+The first implementation phase can define types and tests against these
+governing defaults without treating every choice as a public compatibility
+promise. An Accepted policy governs current work; it can still be superseded by
+a later ADR before publication. Topics that remain exploratory, such as
+non-convex nib envelopes, diffusion solving, implicit fields, textured ribbons,
+and physical-media simulation, require their own scoped specifications before
+becoming public compatibility commitments.

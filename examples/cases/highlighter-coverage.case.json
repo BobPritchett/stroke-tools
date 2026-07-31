@@ -1,25 +1,26 @@
 {
-  "schema": "https://stroke.tools/schemas/lab-case/0.1.0",
-  "schemaVersion": "0.1.0",
+  "schema": "https://stroke.tools/schemas/lab-case/0.2.0",
+  "schemaVersion": "0.2.0",
   "kind": "stroke-lab-case",
   "id": "case-highlighter-coverage",
   "title": "Source-over highlighter coverage",
   "description": "Two translucent yellow strokes cross so overlap accumulation can be inspected.",
   "tags": ["highlighter", "stamps", "coverage", "color"],
   "recording": {
-    "schema": "https://stroke.tools/schemas/recording/0.1.0",
-    "schemaVersion": "0.1.0",
+    "schema": "https://stroke.tools/schemas/recording/0.2.0",
+    "schemaVersion": "0.2.0",
     "kind": "stroke-recording",
     "id": "case-recording-highlighter-coverage",
     "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+    "timing": { "clock": "synthetic", "unit": "milliseconds", "origin": "recording-start", "resolution": 1 },
     "surface": { "logicalWidth": 320, "logicalHeight": 200 },
     "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false },
-    "preview": { "rendererId": "preview.highlighter", "rendererVersion": "0.1.0", "presetId": "yellow-highlighter", "quality": "interactive", "options": { "coverageAware": true } },
+    "preview": { "rendererId": "preview.highlighter", "rendererVersion": "0.1.0", "presetId": "preset.highlighter.traditional", "quality": "interactive", "options": { "coverageAware": true } },
     "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
     "strokes": [
       {
         "id": "diagonal-a",
-        "captureToolState": { "toolId": "highlighter", "presetId": "yellow-highlighter", "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } }, "nominalWidth": 28, "opacity": 0.35, "blendMode": "source-over", "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 } },
+        "captureToolState": { "toolId": "highlighter", "presetId": "preset.highlighter.traditional", "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } }, "nominalWidth": 28, "opacity": 0.35, "blendMode": "source-over", "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 } },
         "endReason": "up",
         "samples": [
           { "sequence": 0, "time": 0, "phase": "down", "source": "dispatched", "clientX": 50, "clientY": 60, "buttons": 1, "pointerType": "mouse", "isPrimary": true },
@@ -28,7 +29,7 @@
       },
       {
         "id": "diagonal-b",
-        "captureToolState": { "toolId": "highlighter", "presetId": "yellow-highlighter", "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } }, "nominalWidth": 28, "opacity": 0.35, "blendMode": "source-over", "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 } },
+        "captureToolState": { "toolId": "highlighter", "presetId": "preset.highlighter.traditional", "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } }, "nominalWidth": 28, "opacity": 0.35, "blendMode": "source-over", "nib": { "kind": "ellipse", "aspectRatio": 0.35, "angle": 0 } },
         "endReason": "up",
         "samples": [
           { "sequence": 0, "time": 40, "phase": "down", "source": "dispatched", "clientX": 50, "clientY": 140, "buttons": 1, "pointerType": "mouse", "isPrimary": true },
@@ -40,11 +41,14 @@
   "pipeline": {
     "processors": [
       { "id": "normalize.client-to-logical", "version": "0.1.0", "enabled": true, "options": {} },
-      { "id": "signals.velocity", "version": "0.1.0", "enabled": true, "options": { "filter": "none" } }
+      { "id": "signals.velocity.backward-difference", "version": "0.1.0", "enabled": true, "options": { "smoothingWindow": 1 } }
     ],
     "model": { "kind": "stamped-brush", "options": { "spacingBasis": "arc-length" } },
-    "renderer": { "id": "render.stamps", "version": "0.1.0", "options": { "spacing": 4, "composite": "source-over", "seed": 1 } }
+    "renderer": { "id": "render.stamps", "version": "0.1.0", "options": { "spacing": 4, "spacingBasis": "arc-length", "orientation": "nib", "composite": "source-over", "coverageCellSize": 2, "seed": 1 } }
   },
   "view": { "overlays": ["raw-samples", "stamp-centers", "coverage"], "quality": "interactive" },
-  "expectations": [{ "id": "overlap-accumulates", "kind": "numeric", "value": { "minimumLayersAtCenter": 2 }, "absoluteTolerance": 0 }]
+  "expectations": [
+    { "id": "overlap-accumulates", "kind": "numeric", "value": { "centerLayers": 10, "centerAlpha": 0.9865372566553711, "maximumLayers": 11 }, "absoluteTolerance": 1e-12 },
+    { "id": "coverage-raster-regression", "kind": "numeric", "value": { "width": 160, "height": 100, "coveredCells": 1586, "centerRgba": [255, 217, 0, 252] }, "absoluteTolerance": 1 }
+  ]
 }

@@ -1,17 +1,18 @@
 {
-  "schema": "https://stroke.tools/schemas/lab-case/0.1.0",
-  "schemaVersion": "0.1.0",
+  "schema": "https://stroke.tools/schemas/lab-case/0.2.0",
+  "schemaVersion": "0.2.0",
   "kind": "stroke-lab-case",
   "id": "case-profile-pressure-ramp",
   "title": "Profile renderer pressure ramp",
   "description": "A minimal pressure ramp with raw, resolved-pressure, centerline, and contour overlays.",
   "tags": ["profile", "pressure", "baseline"],
   "recording": {
-    "schema": "https://stroke.tools/schemas/recording/0.1.0",
-    "schemaVersion": "0.1.0",
+    "schema": "https://stroke.tools/schemas/recording/0.2.0",
+    "schemaVersion": "0.2.0",
     "kind": "stroke-recording",
     "id": "case-recording-profile-pressure-ramp",
     "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+    "timing": { "clock": "synthetic", "unit": "milliseconds", "origin": "recording-start", "resolution": 1 },
     "surface": { "logicalWidth": 320, "logicalHeight": 200 },
     "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false },
     "preview": { "rendererId": "preview.profile", "rendererVersion": "0.1.0", "quality": "interactive", "options": {} },
@@ -35,7 +36,7 @@
       { "id": "pressure.hardware", "version": "0.1.0", "enabled": true, "options": { "fallback": 0.5 } }
     ],
     "model": { "kind": "centerline-profile", "fitterId": "fit.sampled-profile", "fitterVersion": "0.1.0", "options": { "widthScale": 16 } },
-    "renderer": { "id": "render.profile", "version": "0.1.0", "options": { "cap": "round", "join": "round", "fillRule": "nonzero" } }
+    "renderer": { "id": "render.profile", "version": "0.1.0", "options": { "cap": "round", "join": "round", "fillRule": "nonzero", "tolerance": 0.000001, "roundSegments": 16 } }
   },
   "view": { "overlays": ["raw-samples", "resolved-pressure", "centerline", "contours"], "quality": "interactive" },
   "expectations": [

@@ -17,7 +17,9 @@
 ```text
 Recording
   environment
+  timing
   task
+  dataUse
   surface
   strokes[]
     captureToolState
@@ -87,10 +89,25 @@ interface RawPointerSample {
 }
 ```
 
+Public known-task recordings require both an exact `task` reference and
+`dataUse` metadata naming the disclosure version and permitting training and
+testing. They also record that personal information is prohibited and
+playground data is excluded. Local playground recordings use the distinct
+`local-playground` origin and omit both fields, preventing them from satisfying
+the task-submission contract.
+
+The recording-level `timing` object identifies whether sample times come from
+the browser event clock, an imported source clock, or a synthetic generator. It
+also fixes the unit and origin and may state a known clock resolution. See the
+[Capture Timing Contract](timing.md).
+
 Predicted events may populate an ephemeral preview-sample type, but they never
 appear in `RawPointerSample` or the durable recording.
 
-The implemented schema will also record event API support, pointer capture termination, viewport information, device-pixel ratio, task-space transforms, and validation limits.
+The implemented schema records event API support, pointer capture termination,
+viewport information, device-pixel ratio, visual-viewport scale, screen
+orientation, and task-space transforms. Operational validation limits remain an
+untrusted-boundary responsibility before public deployment.
 
 ## Pressure model
 
@@ -107,21 +124,49 @@ type PressureSource =
 
 Mouse input commonly reports a constant active pressure rather than a sensor measurement. Detection heuristics may classify that value but must never rewrite the raw field.
 
+The baseline resolver is `pressure.hardware` version `0.1.0`. Its resolved
+options contain `fallbackPressure` (default `0.5`) and
+`normalizedProcessorId` (default `signals.pressure.normalize-mobisig`). Raw zero
+is returned with `source: "hardware"` and `rawPressure: 0`; a missing raw
+measurement has no `rawPressure` property and may use a normalized derivation or
+explicit fallback. Exact MOBISIG source pressure remains unchanged and
+separately inspectable.
+
+Client-to-logical results use `normalize.client-to-logical` version `0.1.0`.
+Every sample retains its source identity and logical coordinate-space ID, while
+result provenance records the exact affine matrix and transform source.
+
 ## Derivations
 
 ```ts
-interface Derivation {
+interface Derivation<Result extends JsonValue = JsonValue> {
   id: string;
   sourceIds: string[];
   processorId: string;
   processorVersion: string;
   options: JsonObject;
   createdAt?: string;
-  result: JsonValue;
+  resultSchema: string;
+  result: Result;
 }
 ```
 
 Examples include coordinate normalization, filtering, velocity calculation, pressure inference, RDP simplification, spline fitting, width-profile fitting, and outline generation.
+
+The in-memory Milestone 4 velocity and inferred-pressure contracts use the same
+`ProcessorProvenance` envelope as geometry. Optional velocity, speed, and
+acceleration fields represent an unavailable calculation; they are never
+serialized as invented zeroes. Materializing either signal into a recording is
+a future explicit derivation workflow rather than an implicit capture side
+effect.
+
+`resultSchema` is the stable JSON Schema ID for the processor result. Document
+validation checks known result schemas independently of the generic derivation
+envelope. Callers may register processor-owned schemas. Strict workflows reject
+unknown result schemas; archival workflows may explicitly preserve an unknown
+result as opaque JSON without claiming to understand or validate it. A
+processor ID and version therefore identify behavior, while `resultSchema`
+identifies the shape of its durable output.
 
 ## Variable-stroke model dimensions
 
@@ -162,10 +207,13 @@ when authored explicitly.
 
 ## Versioning
 
-The serialized root has a schema identifier and semantic schema version. Readers validate before use and migrate old documents through explicit, tested transformations. Unknown fields are retained when practical so a round trip does not silently discard future data.
+The serialized root has a schema identifier and semantic schema version. Readers
+validate before use and migrate old documents through explicit, tested
+transformations. Current-version readers reject unknown fields and all newer
+schema versions. They do not round-trip future fields they cannot understand.
 
-The implemented prerelease recording and lab-case format is `0.1.0`; see
-[Recording and Lab-Case File Formats](file-formats.md). Current-version readers
-are strict about unknown fields. A future migration may preserve fields from an
-older version explicitly, but a reader must not silently accept fields whose
-meaning it does not understand.
+A migration from a known older version may explicitly retain an older field,
+including by moving it into a schema-identified provenance result. That is
+deliberate preservation of understood legacy data, not generic acceptance of
+unknown fields. The implemented prerelease recording and lab-case format is
+`0.2.0`; see [Recording and Lab-Case File Formats](file-formats.md).

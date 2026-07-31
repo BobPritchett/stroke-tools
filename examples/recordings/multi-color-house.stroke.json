@@ -1,9 +1,10 @@
 {
-  "schema": "https://stroke.tools/schemas/recording/0.1.0",
-  "schemaVersion": "0.1.0",
+  "schema": "https://stroke.tools/schemas/recording/0.2.0",
+  "schemaVersion": "0.2.0",
   "kind": "stroke-recording",
   "id": "synthetic-multi-color-house",
   "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+  "timing": { "clock": "synthetic", "unit": "milliseconds", "origin": "recording-start", "resolution": 1 },
   "task": { "id": "free-drawing.house-and-tree", "revision": 1 },
   "surface": { "logicalWidth": 320, "logicalHeight": 200 },
   "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false, "pointerTypes": ["pen"] },

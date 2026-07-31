@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "declaration": false,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "paths": {
+      "stroke-tools/data": ["../../packages/stroke-tools/src/data.ts"],
+      "stroke-tools/input": ["../../packages/stroke-tools/src/input.ts"],
+      "stroke-tools/render": ["../../packages/stroke-tools/src/render.ts"],
+      "stroke-tools/render/profile": ["../../packages/stroke-tools/src/render-profile.ts"],
+      "stroke-tools/render/dbsc": ["../../packages/stroke-tools/src/render-dbsc.ts"]
+    },
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+}

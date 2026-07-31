@@ -120,9 +120,11 @@ valid.
 
 The predecessor
 [dbsc-svg repository](https://github.com/BobPritchett/dbsc-svg) is our porting
-source and fixture target. Its behavior must be characterized separately from
-the ideal mathematical model: the repository currently describes a sampled
-normal-offset implementation in addition to the DBSC literature it references.
+source and fixture target. Its current API distinguishes analytical-envelope,
+sampled disk-union, tangent-bridge, and G1 skinning methods. Stroke Tools must
+characterize exact source versions and methods separately from its own
+mathematical defaults rather than preserving an outdated umbrella description
+or a single legacy toggle.
 
 ### eXpressive B-spline curves
 
@@ -322,8 +324,9 @@ answers are recorded in
   targets.
 - Optional isolated WebAssembly backends are permitted without making the base
   package depend on them.
-- New DBSC mathematics is the default; predecessor behavior is an explicit
-  legacy mode.
+- Mathematical DBSC behavior and named predecessor compatibility methods remain
+  explicit; compatibility records the exact `dbsc-svg` source version and
+  method rather than using a legacy-mode boolean.
 
 ## Additional possibilities to explore
 

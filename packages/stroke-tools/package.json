@@ -21,8 +21,26 @@
       "types": "./dist/data.d.ts",
       "import": "./dist/data.js"
     },
+    "./input": {
+      "types": "./dist/input.d.ts",
+      "import": "./dist/input.js"
+    },
+    "./render": {
+      "types": "./dist/render.d.ts",
+      "import": "./dist/render.js"
+    },
+    "./render/profile": {
+      "types": "./dist/render-profile.d.ts",
+      "import": "./dist/render-profile.js"
+    },
+    "./render/dbsc": {
+      "types": "./dist/render-dbsc.d.ts",
+      "import": "./dist/render-dbsc.js"
+    },
     "./schemas/recording.schema.json": "./dist/schemas/recording.schema.json",
-    "./schemas/lab-case.schema.json": "./dist/schemas/lab-case.schema.json"
+    "./schemas/lab-case.schema.json": "./dist/schemas/lab-case.schema.json",
+    "./schemas/derivation-source-channel-table.schema.json": "./dist/schemas/derivation-source-channel-table.schema.json",
+    "./schemas/derivation-scalar-series-by-stroke.schema.json": "./dist/schemas/derivation-scalar-series-by-stroke.schema.json"
   },
   "peerDependencies": {
     "react": ">=18"

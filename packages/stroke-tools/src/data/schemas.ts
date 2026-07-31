@@ -33,6 +33,7 @@ export const recordingSchema = {
     "kind",
     "id",
     "application",
+    "timing",
     "surface",
     "environment",
     "preview",
@@ -46,12 +47,14 @@ export const recordingSchema = {
     id: identifier,
     createdAt: { type: "string", minLength: 1, maxLength: 80 },
     application: { $ref: "#/$defs/application" },
+    timing: { $ref: "#/$defs/timing" },
     task: { $ref: "#/$defs/task" },
     surface: { $ref: "#/$defs/surface" },
     environment: { $ref: "#/$defs/environment" },
     preview: { $ref: "#/$defs/preview" },
     provenance: { $ref: "#/$defs/provenance" },
     consent: { $ref: "#/$defs/consent" },
+    dataUse: { $ref: "#/$defs/dataUse" },
     strokes: {
       type: "array",
       minItems: 1,
@@ -91,6 +94,17 @@ export const recordingSchema = {
         version: { type: "string", minLength: 1, maxLength: 80 },
       },
     },
+    timing: {
+      type: "object",
+      additionalProperties: false,
+      required: ["clock", "unit", "origin"],
+      properties: {
+        clock: { enum: ["event-time-stamp", "source-relative", "synthetic"] },
+        unit: { const: "milliseconds" },
+        origin: { const: "recording-start" },
+        resolution: { type: "number", exclusiveMinimum: 0 },
+      },
+    },
     task: {
       type: "object",
       additionalProperties: false,
@@ -128,6 +142,16 @@ export const recordingSchema = {
         devicePixelRatio: { type: "number", exclusiveMinimum: 0 },
         viewportWidth: { type: "number", exclusiveMinimum: 0 },
         viewportHeight: { type: "number", exclusiveMinimum: 0 },
+        visualViewportScale: { type: "number", exclusiveMinimum: 0 },
+        orientation: {
+          type: "object",
+          additionalProperties: false,
+          required: ["angle"],
+          properties: {
+            angle: { type: "number", minimum: 0, exclusiveMaximum: 360 },
+            type: { type: "string", minLength: 1, maxLength: 80 },
+          },
+        },
       },
     },
     environment: {
@@ -173,6 +197,7 @@ export const recordingSchema = {
         origin: {
           enum: [
             "public-capture",
+            "local-playground",
             "maintainer-created",
             "imported-legacy",
             "synthetic",
@@ -207,6 +232,19 @@ export const recordingSchema = {
       properties: {
         consentVersion: { type: "string", minLength: 1, maxLength: 80 },
         redistributionAllowed: { type: "boolean" },
+      },
+    },
+    dataUse: {
+      type: "object",
+      additionalProperties: false,
+      required: ["collectionMode", "disclosureVersion", "trainingAllowed", "testingAllowed", "personalInformation", "playgroundExcluded"],
+      properties: {
+        collectionMode: { const: "task" },
+        disclosureVersion: { type: "string", minLength: 1, maxLength: 80 },
+        trainingAllowed: { type: "boolean" },
+        testingAllowed: { type: "boolean" },
+        personalInformation: { const: "prohibited" },
+        playgroundExcluded: { const: true },
       },
     },
     color: {
@@ -375,6 +413,7 @@ export const recordingSchema = {
         "processorId",
         "processorVersion",
         "options",
+        "resultSchema",
         "result",
       ],
       properties: {
@@ -389,6 +428,7 @@ export const recordingSchema = {
         processorVersion: { type: "string", minLength: 1, maxLength: 80 },
         options: { $ref: "#/$defs/jsonObject" },
         createdAt: { type: "string", minLength: 1, maxLength: 80 },
+        resultSchema: { type: "string", minLength: 1, maxLength: 240 },
         result: { $ref: "#/$defs/jsonValue" },
       },
     },

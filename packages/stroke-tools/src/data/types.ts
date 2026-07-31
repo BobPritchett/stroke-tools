@@ -1,8 +1,8 @@
-export const RECORDING_SCHEMA_VERSION = "0.1.0" as const;
+export const RECORDING_SCHEMA_VERSION = "0.2.0" as const;
 export const RECORDING_SCHEMA_ID =
   `https://stroke.tools/schemas/recording/${RECORDING_SCHEMA_VERSION}` as const;
 
-export const LAB_CASE_SCHEMA_VERSION = "0.1.0" as const;
+export const LAB_CASE_SCHEMA_VERSION = "0.2.0" as const;
 export const LAB_CASE_SCHEMA_ID =
   `https://stroke.tools/schemas/lab-case/${LAB_CASE_SCHEMA_VERSION}` as const;
 
@@ -11,6 +11,15 @@ export type JsonValue = JsonPrimitive | JsonObject | readonly JsonValue[];
 
 export interface JsonObject {
   readonly [key: string]: JsonValue;
+}
+
+/** Identity carried by every in-memory or durable derived artifact. */
+export interface ProcessorProvenance {
+  readonly processorId: string;
+  readonly processorVersion: string;
+  /** Fully resolved options, including defaults that affect the result. */
+  readonly options: JsonObject;
+  readonly sourceIds: readonly string[];
 }
 
 export interface Point {
@@ -101,6 +110,14 @@ export interface CaptureApplication {
   readonly version: string;
 }
 
+export interface RecordingTiming {
+  readonly clock: "event-time-stamp" | "source-relative" | "synthetic";
+  readonly unit: "milliseconds";
+  readonly origin: "recording-start";
+  /** Known clock quantum in milliseconds. Omitted when the source cannot report it. */
+  readonly resolution?: number;
+}
+
 export interface RecordingTaskReference {
   readonly id: string;
   readonly revision: number;
@@ -121,6 +138,12 @@ export interface RecordingSurface {
   readonly devicePixelRatio?: number;
   readonly viewportWidth?: number;
   readonly viewportHeight?: number;
+  readonly visualViewportScale?: number;
+  readonly orientation?: {
+    /** Screen orientation angle in clockwise degrees when exposed by the browser. */
+    readonly angle: number;
+    readonly type?: string;
+  };
 }
 
 export interface ObservedEnvironment {
@@ -143,6 +166,7 @@ export interface PreviewProvenance {
 
 export type RecordingOrigin =
   | "public-capture"
+  | "local-playground"
   | "maintainer-created"
   | "imported-legacy"
   | "synthetic"
@@ -166,14 +190,26 @@ export interface RecordingConsent {
   readonly redistributionAllowed: boolean;
 }
 
-export interface Derivation {
+/** Exact disclosure and permitted uses for task-based public capture. */
+export interface RecordingDataUse {
+  readonly collectionMode: "task";
+  readonly disclosureVersion: string;
+  readonly trainingAllowed: boolean;
+  readonly testingAllowed: boolean;
+  readonly personalInformation: "prohibited";
+  readonly playgroundExcluded: true;
+}
+
+export interface Derivation<TResult extends JsonValue = JsonValue> {
   readonly id: string;
   readonly sourceIds: readonly string[];
   readonly processorId: string;
   readonly processorVersion: string;
   readonly options: JsonObject;
   readonly createdAt?: string;
-  readonly result: JsonValue;
+  /** JSON Schema ID used to validate result independently of the processor envelope. */
+  readonly resultSchema: string;
+  readonly result: TResult;
 }
 
 export interface StrokeRecording {
@@ -183,12 +219,14 @@ export interface StrokeRecording {
   readonly id: string;
   readonly createdAt?: string;
   readonly application: CaptureApplication;
+  readonly timing: RecordingTiming;
   readonly task?: RecordingTaskReference;
   readonly surface: RecordingSurface;
   readonly environment: ObservedEnvironment;
   readonly preview: PreviewProvenance;
   readonly provenance: RecordingProvenance;
   readonly consent?: RecordingConsent;
+  readonly dataUse?: RecordingDataUse;
   readonly strokes: readonly RawStroke[];
   readonly derivations?: readonly Derivation[];
 }

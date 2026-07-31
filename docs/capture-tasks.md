@@ -41,8 +41,9 @@ default. An explicit black selection remains distinguishable from that default.
 ## Task results
 
 A result refers to the exact task definition and contains raw strokes, per-stroke
-capture color choices, surface transforms, observed browser capabilities,
-optional self-reported hardware, completion state, and consent flags. The task
+capture color choices, surface transforms, coarse observed browser capabilities,
+completion state, and disclosure/data-use metadata. It contains no participant
+identity or self-reported identifying hardware information. The task
 definition records the palette identifiers and concrete color values presented
 to the participant. Scoring and interpretation are later derivations.
 
@@ -56,3 +57,15 @@ active stroke applies to the next stroke.
 The result also identifies the visible preview algorithm or preset, its version,
 effective parameters, and quality mode. This lets later studies distinguish raw
 input from the visual feedback that may have influenced the participant.
+
+## Collection modes
+
+Known tasks show disclosure version `1.0.0`: submitted task input is stored and
+used for training and testing, while real signatures and personal information
+are prohibited. Showing the disclosure is sufficient; capture does not require
+an acknowledgement checkbox. The recording keeps the exact task revision/hash
+and explicit `dataUse` metadata.
+
+Playground is a separate memory-only mode. It does not attach task or data-use
+metadata, exposes no submission action, and is prohibited from storage, upload,
+training, and testing. Closing or refreshing the page discards it.

@@ -1,19 +1,20 @@
 {
-  "schema": "https://stroke.tools/schemas/recording/0.1.0",
-  "schemaVersion": "0.1.0",
+  "schema": "https://stroke.tools/schemas/recording/0.2.0",
+  "schemaVersion": "0.2.0",
   "kind": "stroke-recording",
   "id": "synthetic-yellow-highlighter-overlap",
   "application": { "id": "stroke-tools.synthetic", "version": "0.1.0" },
+  "timing": { "clock": "synthetic", "unit": "milliseconds", "origin": "recording-start", "resolution": 1 },
   "surface": { "logicalWidth": 320, "logicalHeight": 200 },
   "environment": { "pointerEvents": true, "coalescedEvents": false, "predictedEvents": false, "pointerRawUpdate": false, "pointerTypes": ["mouse"] },
-  "preview": { "rendererId": "preview.highlighter", "rendererVersion": "0.1.0", "presetId": "yellow-highlighter", "quality": "interactive", "options": { "coverageAware": true } },
+  "preview": { "rendererId": "preview.highlighter", "rendererVersion": "0.1.0", "presetId": "preset.highlighter.traditional", "quality": "interactive", "options": { "coverageAware": true } },
   "provenance": { "origin": "synthetic", "generator": { "id": "stroke-tools.examples", "version": "0.1.0" } },
   "strokes": [
     {
       "id": "highlight-1",
       "captureToolState": {
         "toolId": "highlighter",
-        "presetId": "yellow-highlighter",
+        "presetId": "preset.highlighter.traditional",
         "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } },
         "nominalWidth": 28,
         "opacity": 0.35,
@@ -30,7 +31,7 @@
       "id": "highlight-2",
       "captureToolState": {
         "toolId": "highlighter",
-        "presetId": "yellow-highlighter",
+        "presetId": "preset.highlighter.traditional",
         "colorSelection": { "kind": "explicit", "paletteId": "yellow", "color": { "colorSpace": "srgb", "components": [1, 0.85, 0], "alpha": 1 } },
         "nominalWidth": 28,
         "opacity": 0.35,

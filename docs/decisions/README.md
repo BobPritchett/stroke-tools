@@ -6,4 +6,9 @@
 - [ADR 0004: Publish one package with subpath exports](0004-single-package-with-subpath-exports.md)
 - [ADR 0005: Adopt initial implementation policies](0005-initial-implementation-policies.md)
 
-Decisions are accepted provisionally during initial scaffolding and can be superseded by later ADRs.
+An ADR's status says whether it governs current work; it is not a confidence
+score or a public stability guarantee. `Accepted provisionally` decisions are
+expected to be revisited during scaffolding. `Accepted` decisions govern until
+another ADR supersedes them, but they may still change before the first public
+release. Public compatibility begins only where a release policy explicitly
+says it does.

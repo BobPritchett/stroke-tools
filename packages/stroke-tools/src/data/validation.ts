@@ -1,11 +1,18 @@
 import Ajv2020, {
+  type AnySchemaObject,
   type ErrorObject,
   type ValidateFunction,
 } from "ajv/dist/2020.js";
 
+import {
+  BUILT_IN_DERIVATION_RESULT_SCHEMAS,
+  SCALAR_SERIES_BY_STROKE_RESULT_SCHEMA_ID,
+  SOURCE_CHANNEL_TABLE_RESULT_SCHEMA_ID,
+} from "./derivation-schemas.js";
 import { labCaseSchema, recordingSchema } from "./schemas.js";
 import type {
   CaptureNib,
+  Derivation,
   LabCase,
   RawStroke,
   StrokeDocument,
@@ -25,6 +32,18 @@ export type ValidationResult<T> =
   | { readonly ok: true; readonly value: T; readonly issues: readonly [] }
   | { readonly ok: false; readonly issues: readonly ValidationIssue[] };
 
+export interface DerivationResultSchema {
+  readonly $id: string;
+  readonly [key: string]: unknown;
+}
+
+export interface StrokeValidationOptions {
+  /** Processor-owned result schemas to add to the built-in registry. */
+  readonly additionalDerivationResultSchemas?: readonly DerivationResultSchema[];
+  /** Preserve opaque future results instead of treating an unknown schema ID as invalid. */
+  readonly allowUnknownDerivationResultSchemas?: boolean;
+}
+
 export class StrokeValidationError extends Error {
   readonly issues: readonly ValidationIssue[];
 
@@ -37,6 +56,7 @@ export class StrokeValidationError extends Error {
 
 let recordingValidator: ValidateFunction<StrokeRecording> | undefined;
 let labCaseValidator: ValidateFunction<LabCase> | undefined;
+let builtInDerivationResultAjv: Ajv2020 | undefined;
 
 function createAjv(): Ajv2020 {
   const ajv = new Ajv2020({
@@ -71,9 +91,35 @@ function getLabCaseValidator(): ValidateFunction<LabCase> {
   return labCaseValidator;
 }
 
-function fromAjvError(error: ErrorObject): ValidationIssue {
+function createDerivationResultAjv(
+  additionalSchemas: readonly DerivationResultSchema[] = [],
+): Ajv2020 {
+  const ajv = new Ajv2020({
+    allErrors: true,
+    strict: true,
+    validateFormats: false,
+  });
+  for (const schema of BUILT_IN_DERIVATION_RESULT_SCHEMAS) {
+    ajv.addSchema(schema);
+  }
+  for (const schema of additionalSchemas) {
+    ajv.addSchema(schema as AnySchemaObject);
+  }
+  return ajv;
+}
+
+function getDerivationResultAjv(options: StrokeValidationOptions): Ajv2020 {
+  const additional = options.additionalDerivationResultSchemas ?? [];
+  if (additional.length > 0) {
+    return createDerivationResultAjv(additional);
+  }
+  builtInDerivationResultAjv ??= createDerivationResultAjv();
+  return builtInDerivationResultAjv;
+}
+
+function fromAjvError(error: ErrorObject, instancePrefix = ""): ValidationIssue {
   return {
-    instancePath: error.instancePath,
+    instancePath: `${instancePrefix}${error.instancePath}`,
     schemaPath: error.schemaPath,
     keyword: error.keyword,
     message: error.message ?? "failed validation",
@@ -146,9 +192,13 @@ function validateConvexNib(
   return issues;
 }
 
-function validateStroke(stroke: RawStroke, strokeIndex: number): ValidationIssue[] {
+function validateStroke(
+  stroke: RawStroke,
+  strokeIndex: number,
+  recordingPath: string,
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const base = `/strokes/${strokeIndex}`;
+  const base = `${recordingPath}/strokes/${strokeIndex}`;
   const first = stroke.samples[0];
   const last = stroke.samples[stroke.samples.length - 1];
 
@@ -201,30 +251,168 @@ function validateStroke(stroke: RawStroke, strokeIndex: number): ValidationIssue
   return issues;
 }
 
-function validateRecordingSemantics(recording: StrokeRecording): ValidationIssue[] {
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function validateBuiltInResultSemantics(
+  recording: StrokeRecording,
+  derivation: Derivation,
+  derivationPath: string,
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
+  const result = asObject(derivation.result);
+  if (result === undefined) {
+    return issues;
+  }
+  const strokesById = new Map(recording.strokes.map((stroke) => [stroke.id, stroke]));
+
+  if (derivation.resultSchema === SCALAR_SERIES_BY_STROKE_RESULT_SCHEMA_ID) {
+    const valuesByStroke = asObject(result.valuesByStroke);
+    for (const [strokeId, values] of Object.entries(valuesByStroke ?? {})) {
+      const stroke = strokesById.get(strokeId);
+      if (stroke === undefined) {
+        issues.push(
+          semanticIssue(
+            `${derivationPath}/result/valuesByStroke/${strokeId}`,
+            `scalar series refers to unknown stroke ${strokeId}`,
+          ),
+        );
+      } else if (Array.isArray(values) && values.length !== stroke.samples.length) {
+        issues.push(
+          semanticIssue(
+            `${derivationPath}/result/valuesByStroke/${strokeId}`,
+            `scalar series has ${values.length} values for ${stroke.samples.length} samples`,
+          ),
+        );
+      }
+    }
+  }
+
+  if (derivation.resultSchema === SOURCE_CHANNEL_TABLE_RESULT_SCHEMA_ID) {
+    const sourceStrokes = derivation.sourceIds.flatMap((id) => {
+      const stroke = strokesById.get(id);
+      return stroke === undefined ? [] : [stroke];
+    });
+    const columns = result.columns;
+    const rows = result.rows;
+    if (sourceStrokes.length !== 1) {
+      issues.push(
+        semanticIssue(
+          `${derivationPath}/sourceIds`,
+          "source-channel tables must identify exactly one source stroke",
+        ),
+      );
+    } else if (Array.isArray(rows) && rows.length !== sourceStrokes[0]!.samples.length) {
+      issues.push(
+        semanticIssue(
+          `${derivationPath}/result/rows`,
+          `source-channel table has ${rows.length} rows for ${sourceStrokes[0]!.samples.length} samples`,
+        ),
+      );
+    }
+    if (Array.isArray(columns) && Array.isArray(rows)) {
+      for (const [rowIndex, row] of rows.entries()) {
+        if (Array.isArray(row) && row.length !== columns.length) {
+          issues.push(
+            semanticIssue(
+              `${derivationPath}/result/rows/${rowIndex}`,
+              `source-channel row has ${row.length} values for ${columns.length} columns`,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  return issues;
+}
+
+function validateDerivationResults(
+  recording: StrokeRecording,
+  options: StrokeValidationOptions,
+  recordingPath: string,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const ajv = getDerivationResultAjv(options);
+  for (const [index, derivation] of (recording.derivations ?? []).entries()) {
+    const derivationPath = `${recordingPath}/derivations/${index}`;
+    const validator = ajv.getSchema(derivation.resultSchema);
+    if (validator === undefined) {
+      if (options.allowUnknownDerivationResultSchemas !== true) {
+        issues.push(
+          semanticIssue(
+            `${derivationPath}/resultSchema`,
+            `unrecognized derivation result schema ${derivation.resultSchema}`,
+          ),
+        );
+      }
+      continue;
+    }
+    if (!validator(derivation.result)) {
+      issues.push(
+        ...(validator.errors ?? []).map((error) =>
+          fromAjvError(error, `${derivationPath}/result`),
+        ),
+      );
+      continue;
+    }
+    issues.push(...validateBuiltInResultSemantics(recording, derivation, derivationPath));
+  }
+  return issues;
+}
+
+function validateRecordingSemantics(
+  recording: StrokeRecording,
+  options: StrokeValidationOptions,
+  recordingPath = "",
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (recording.provenance.origin === "public-capture") {
+    if (recording.task === undefined) {
+      issues.push(semanticIssue(`${recordingPath}/task`, "public capture requires an exact task reference"));
+    }
+    if (recording.dataUse === undefined) {
+      issues.push(semanticIssue(`${recordingPath}/dataUse`, "public capture requires explicit data-use disclosure metadata"));
+    }
+  }
   const ids = new Set<string>();
   for (const [strokeIndex, stroke] of recording.strokes.entries()) {
     if (ids.has(stroke.id)) {
       issues.push(
-        semanticIssue(`/strokes/${strokeIndex}/id`, `duplicate object id ${stroke.id}`),
+        semanticIssue(`${recordingPath}/strokes/${strokeIndex}/id`, `duplicate object id ${stroke.id}`),
       );
     }
     ids.add(stroke.id);
-    issues.push(...validateStroke(stroke, strokeIndex));
+    issues.push(...validateStroke(stroke, strokeIndex, recordingPath));
   }
 
   for (const [derivationIndex, derivation] of (recording.derivations ?? []).entries()) {
     if (ids.has(derivation.id)) {
       issues.push(
         semanticIssue(
-          `/derivations/${derivationIndex}/id`,
+          `${recordingPath}/derivations/${derivationIndex}/id`,
           `duplicate object id ${derivation.id}`,
         ),
       );
     }
     ids.add(derivation.id);
   }
+  for (const [derivationIndex, derivation] of (recording.derivations ?? []).entries()) {
+    for (const [sourceIndex, sourceId] of derivation.sourceIds.entries()) {
+      if (!ids.has(sourceId)) {
+        issues.push(
+          semanticIssue(
+            `${recordingPath}/derivations/${derivationIndex}/sourceIds/${sourceIndex}`,
+            `unknown derivation source ${sourceId}`,
+          ),
+        );
+      }
+    }
+  }
+  issues.push(...validateDerivationResults(recording, options, recordingPath));
   return issues;
 }
 
@@ -236,7 +424,7 @@ function validateWith<T>(
   if (!validator(value)) {
     return {
       ok: false,
-      issues: (validator.errors ?? []).map(fromAjvError),
+      issues: (validator.errors ?? []).map((error) => fromAjvError(error)),
     };
   }
   const issues = semantics(value);
@@ -245,24 +433,35 @@ function validateWith<T>(
     : { ok: false, issues };
 }
 
-export function validateStrokeRecording(value: unknown): ValidationResult<StrokeRecording> {
-  return validateWith(value, getRecordingValidator(), validateRecordingSemantics);
-}
-
-export function validateLabCase(value: unknown): ValidationResult<LabCase> {
-  return validateWith(value, getLabCaseValidator(), (labCase) =>
-    validateRecordingSemantics(labCase.recording),
+export function validateStrokeRecording(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): ValidationResult<StrokeRecording> {
+  return validateWith(value, getRecordingValidator(), (recording) =>
+    validateRecordingSemantics(recording, options),
   );
 }
 
-export function validateStrokeDocument(value: unknown): ValidationResult<StrokeDocument> {
+export function validateLabCase(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): ValidationResult<LabCase> {
+  return validateWith(value, getLabCaseValidator(), (labCase) =>
+    validateRecordingSemantics(labCase.recording, options, "/recording"),
+  );
+}
+
+export function validateStrokeDocument(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): ValidationResult<StrokeDocument> {
   if (typeof value === "object" && value !== null && "kind" in value) {
     const kind = Reflect.get(value, "kind");
     if (kind === "stroke-recording") {
-      return validateStrokeRecording(value);
+      return validateStrokeRecording(value, options);
     }
     if (kind === "stroke-lab-case") {
-      return validateLabCase(value);
+      return validateLabCase(value, options);
     }
   }
   return {
@@ -271,24 +470,33 @@ export function validateStrokeDocument(value: unknown): ValidationResult<StrokeD
   };
 }
 
-export function assertStrokeRecording(value: unknown): StrokeRecording {
-  const result = validateStrokeRecording(value);
+export function assertStrokeRecording(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): StrokeRecording {
+  const result = validateStrokeRecording(value, options);
   if (!result.ok) {
     throw new StrokeValidationError("Stroke recording", result.issues);
   }
   return result.value;
 }
 
-export function assertLabCase(value: unknown): LabCase {
-  const result = validateLabCase(value);
+export function assertLabCase(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): LabCase {
+  const result = validateLabCase(value, options);
   if (!result.ok) {
     throw new StrokeValidationError("Lab case", result.issues);
   }
   return result.value;
 }
 
-export function assertStrokeDocument(value: unknown): StrokeDocument {
-  const result = validateStrokeDocument(value);
+export function assertStrokeDocument(
+  value: unknown,
+  options: StrokeValidationOptions = {},
+): StrokeDocument {
+  const result = validateStrokeDocument(value, options);
   if (!result.ok) {
     throw new StrokeValidationError("Stroke document", result.issues);
   }

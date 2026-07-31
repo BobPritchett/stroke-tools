@@ -4,6 +4,7 @@ import {
   assertStrokeDocument,
   assertStrokeRecording,
 } from "./validation.js";
+import type { StrokeValidationOptions } from "./validation.js";
 
 export class JsonSerializationError extends TypeError {
   readonly path: string;
@@ -76,12 +77,20 @@ export function serializeCanonicalJson(value: unknown, space = 2): string {
   return `${JSON.stringify(toCanonicalJsonValue(value), null, space)}\n`;
 }
 
-export function serializeStrokeRecording(recording: StrokeRecording, space = 2): string {
-  return serializeCanonicalJson(assertStrokeRecording(recording), space);
+export function serializeStrokeRecording(
+  recording: StrokeRecording,
+  space = 2,
+  validationOptions: StrokeValidationOptions = {},
+): string {
+  return serializeCanonicalJson(assertStrokeRecording(recording, validationOptions), space);
 }
 
-export function serializeLabCase(labCase: LabCase, space = 2): string {
-  return serializeCanonicalJson(assertLabCase(labCase), space);
+export function serializeLabCase(
+  labCase: LabCase,
+  space = 2,
+  validationOptions: StrokeValidationOptions = {},
+): string {
+  return serializeCanonicalJson(assertLabCase(labCase, validationOptions), space);
 }
 
 function parseJson(text: string, label: string): unknown {
@@ -93,14 +102,23 @@ function parseJson(text: string, label: string): unknown {
   }
 }
 
-export function parseStrokeRecordingJson(text: string): StrokeRecording {
-  return assertStrokeRecording(parseJson(text, "Stroke recording"));
+export function parseStrokeRecordingJson(
+  text: string,
+  validationOptions: StrokeValidationOptions = {},
+): StrokeRecording {
+  return assertStrokeRecording(parseJson(text, "Stroke recording"), validationOptions);
 }
 
-export function parseLabCaseJson(text: string): LabCase {
-  return assertLabCase(parseJson(text, "Lab case"));
+export function parseLabCaseJson(
+  text: string,
+  validationOptions: StrokeValidationOptions = {},
+): LabCase {
+  return assertLabCase(parseJson(text, "Lab case"), validationOptions);
 }
 
-export function parseStrokeDocumentJson(text: string): StrokeDocument {
-  return assertStrokeDocument(parseJson(text, "Stroke document"));
+export function parseStrokeDocumentJson(
+  text: string,
+  validationOptions: StrokeValidationOptions = {},
+): StrokeDocument {
+  return assertStrokeDocument(parseJson(text, "Stroke document"), validationOptions);
 }

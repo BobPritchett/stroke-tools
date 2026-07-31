@@ -9,7 +9,10 @@ import {
 import { discoverExampleFiles } from "./example-files.js";
 
 const examplesRoot = resolve(import.meta.dirname, "../../../examples");
-const files = await discoverExampleFiles(examplesRoot);
+const includeLocal = process.argv.includes("--include-local");
+const files = (await discoverExampleFiles(examplesRoot)).filter(
+  (file) => includeLocal || !file.relativePath.startsWith("local/"),
+);
 
 if (files.length === 0) {
   throw new Error(`No examples found under ${examplesRoot}.`);
@@ -37,5 +40,7 @@ for (const file of files) {
 if (failed) {
   process.exitCode = 1;
 } else {
-  console.log(`Validated ${files.length} example files.`);
+  console.log(
+    `Validated ${files.length} ${includeLocal ? "built-in and local" : "built-in"} example files.`,
+  );
 }
