@@ -1,6 +1,6 @@
 /**
  * Compatibility aliases for older Lab imports. The Lab and standalone Capture
- * surfaces intentionally execute the same renderer implementation.
+ * surfaces intentionally execute the same renderer implementation from stroke-tools/fit.
  */
 export {
   CAPTURE_COLORS as LAB_CAPTURE_COLORS,
@@ -9,7 +9,7 @@ export {
   renderCaptureRecording as renderLabCapture,
   resolveCapturePressure as resolveLabCapturePressure,
   widthPatternFactor as labWidthPatternFactor,
-} from "../../capture/src/capture-preview";
+} from "stroke-tools/fit";
 
 export type {
   CaptureColorId as LabCaptureColor,
@@ -17,4 +17,4 @@ export type {
   CapturePreviewResult as LabCaptureRenderResult,
   CaptureRendererKind as LabCaptureRenderer,
   WidthPatternId as LabWidthPattern,
-} from "../../capture/src/capture-preview";
+} from "stroke-tools/fit";

@@ -5,6 +5,7 @@ import { RECORDING_SCHEMA_ID, RECORDING_SCHEMA_VERSION, type StrokeRecording } f
 import {
   CAPTURE_COLORS,
   captureEditKey,
+  createCaptureStrokeCache,
   renderCaptureRecording,
   resolveCapturePressure,
   widthFromPressure,
@@ -178,5 +179,230 @@ describe("capture renderer previews", () => {
 
     expect(edited.leftRadius).toBe(7);
     expect(edited.rightRadius).toBe(19);
+  });
+
+  test("DBSC and XBSC expose true B-spline skeletons plus control polygons, and stroke cache reuses unchanged strokes", () => {
+    const source = recording("pen");
+    const cache = createCaptureStrokeCache();
+    const dbsc = renderCaptureRecording(source, { renderer: "dbsc", widthPattern: "pressure", nominalWidth: 30, color: "default" }, cache);
+    const stroke = dbsc.strokes[0]!;
+    expect(stroke.controlPolygonPath.length).toBeGreaterThan(0);
+    expect(stroke.centerlinePath).not.toBe(stroke.controlPolygonPath);
+    expect(stroke.controls[0]!.normal).toBeDefined();
+
+    // Repeating with the same stroke and cache reuses the exact cached CapturePreviewStroke object.
+    const second = renderCaptureRecording(source, { renderer: "dbsc", widthPattern: "pressure", nominalWidth: 30, color: "default" }, cache);
+    expect(second.strokes[0]).toBe(stroke);
+  });
+
+  test("derived stroke overrides support recoloring, moving, and changing centerline thickness stories without mutating raw data", () => {
+    const source = straightPatternRecording("thin-thick");
+    const strokeId = source.strokes[0]!.id;
+    const before = JSON.stringify(source);
+    const updated = renderCaptureRecording(source, {
+      renderer: "centerline-profile",
+      widthPattern: "pressure",
+      nominalWidth: 40,
+      color: "default",
+      curve: { streamline: 0 },
+      strokeOverrides: {
+        [strokeId]: {
+          color: "#b6462d",
+          widthPattern: "thick-thin",
+          nominalWidth: 50,
+          offset: { x: 15, y: -10 },
+        },
+      },
+    }).strokes[0]!;
+
+    expect(updated.fill).toBe("#b6462d");
+    expect(updated.effectivePattern).toBe("thick-thin");
+    expect(updated.effectiveNominalWidth).toBe(50);
+    expect(updated.widthProfile[0]!.width).toBeGreaterThan(updated.widthProfile.at(-1)!.width);
+    expect(updated.controls[0]!.center.x).toBeCloseTo(95, 6);
+    expect(updated.controls[0]!.center.y).toBeCloseTo(150, 6);
+    expect(JSON.stringify(source)).toBe(before);
+  });
+
+  test("per-disk color overrides produce smooth interpolated color spans along DBSC and XBSC strokes", () => {
+    const source = recording("pen");
+    const strokeId = source.strokes[0]!.id;
+    const base = renderCaptureRecording(source, { renderer: "dbsc", widthPattern: "pressure", nominalWidth: 30, color: "default" }).strokes[0]!;
+    expect(base.colorSpans).toHaveLength(0);
+
+    const midControl = base.controls[1]!;
+    const colored = renderCaptureRecording(source, {
+      renderer: "dbsc",
+      widthPattern: "pressure",
+      nominalWidth: 30,
+      color: "default",
+      manualEdits: {
+        [captureEditKey(strokeId, "dbsc")]: [{ sourceSampleId: midControl.sourceSampleId, color: "#ff0000" }],
+      },
+    }).strokes[0]!;
+
+    expect(colored.controls[1]!.color).toBe("#ff0000");
+    expect(colored.colorSpans.length).toBeGreaterThan(5);
+    expect(new Set(colored.colorSpans.map((s) => s.fill)).size).toBeGreaterThan(2);
+    expect(colored.colorSpans.some((s) => s.startColor !== s.endColor)).toBe(true);
+
+    // Tighter gradientStep produces finer color subdivision along color-varying spans.
+    const fineGradients = renderCaptureRecording(source, {
+      renderer: "dbsc",
+      widthPattern: "pressure",
+      nominalWidth: 30,
+      color: "default",
+      curve: { gradientStep: 2 },
+      manualEdits: {
+        [captureEditKey(strokeId, "dbsc")]: [{ sourceSampleId: midControl.sourceSampleId, color: "#ff0000" }],
+      },
+    }).strokes[0]!;
+    const coarseGradients = renderCaptureRecording(source, {
+      renderer: "dbsc",
+      widthPattern: "pressure",
+      nominalWidth: 30,
+      color: "default",
+      curve: { gradientStep: 32 },
+      manualEdits: {
+        [captureEditKey(strokeId, "dbsc")]: [{ sourceSampleId: midControl.sourceSampleId, color: "#ff0000" }],
+      },
+    }).strokes[0]!;
+    expect(fineGradients.colorSpans.length).toBeGreaterThan(coarseGradients.colorSpans.length);
+  });
+
+  test("length-aware minControlSpacing thins overly dense control points while preserving endpoints", () => {
+    const source = straightPatternRecording("thin-thick-thin");
+    const dense = {
+      ...source,
+      strokes: [{
+        ...source.strokes[0]!,
+        samples: Array.from({ length: 21 }, (_, index) => ({
+          ...source.strokes[0]!.samples[0]!,
+          sequence: index,
+          time: index * 8,
+          phase: index === 0 ? "down" as const : index === 20 ? "up" as const : "move" as const,
+          clientX: 40 + index * 20,
+          clientY: 160 + Math.sin(index * 0.7) * 14,
+          pressure: 0.2 + 0.6 * Math.sin((index / 20) * Math.PI),
+        })),
+      }],
+    };
+    const fine = renderCaptureRecording(dense, {
+      renderer: "dbsc",
+      widthPattern: "pressure",
+      nominalWidth: 28,
+      color: "default",
+      curve: { streamline: 0, reductionTolerance: 0.5, minControlSpacing: 0 },
+    }).strokes[0]!;
+    const spaced = renderCaptureRecording(dense, {
+      renderer: "dbsc",
+      widthPattern: "pressure",
+      nominalWidth: 28,
+      color: "default",
+      curve: { streamline: 0, reductionTolerance: 0.5, minControlSpacing: 60 },
+    }).strokes[0]!;
+
+    expect(spaced.controls.length).toBeLessThan(fine.controls.length);
+    expect(spaced.controls[0]!.center).toEqual(fine.controls[0]!.center);
+    expect(spaced.controls.at(-1)!.center).toEqual(fine.controls.at(-1)!.center);
+  });
+
+  test("zero-phase path smoothing preserves symmetry without directional lag", () => {
+    const source = straightPatternRecording("thin-thick-thin");
+    const symmetricArc = {
+      ...source,
+      strokes: [{
+        ...source.strokes[0]!,
+        samples: Array.from({ length: 11 }, (_, index) => {
+          const t = index / 10;
+          return {
+            ...source.strokes[0]!.samples[0]!,
+            sequence: index,
+            time: index * 10,
+            phase: index === 0 ? "down" as const : index === 10 ? "up" as const : "move" as const,
+            clientX: 100 + t * 200,
+            clientY: 200 - Math.sin(Math.PI * t) * 80,
+            pressure: 0.5,
+          };
+        }),
+      }],
+    };
+    const smoothed = renderCaptureRecording(symmetricArc, {
+      renderer: "centerline-profile",
+      widthPattern: "uniform",
+      nominalWidth: 20,
+      color: "default",
+      curve: { streamline: 0.5, reductionTolerance: 0, minControlSpacing: 0 },
+    }).strokes[0]!;
+    // Peak should stay centered at x = 200 (zero phase lag) rather than drifting right.
+    const mid = smoothed.controls[5]!;
+    expect(mid.center.x).toBeCloseTo(200, 6);
+    expect(smoothed.controls[0]!.center).toEqual({ x: 100, y: 200 });
+    expect(smoothed.controls.at(-1)!.center).toEqual({ x: 300, y: 200 });
+  });
+
+  test("Illustrator width presets and independent left/right centerline profiles produce asymmetric geometry", () => {
+    // Double swell has two peaks around u=0.24 and u=0.76 with a pinched waist at u=0.5.
+    expect(widthPatternFactor("double-swell", 0.24)).toBeCloseTo(1, 3);
+    expect(widthPatternFactor("double-swell", 0.5)).toBeLessThan(0.5);
+    expect(widthPatternFactor("double-swell", 0.76)).toBeCloseTo(1, 3);
+    // Capsule rises rapidly near the ends and stays full across the middle.
+    expect(widthPatternFactor("rounded-capsule", 0.15)).toBeGreaterThan(widthPatternFactor("thin-thick-thin", 0.15));
+    // Hourglass is thick at both ends and pinched at center.
+    expect(widthPatternFactor("hourglass", 0)).toBeCloseTo(1, 6);
+    expect(widthPatternFactor("hourglass", 0.5)).toBeLessThan(0.3);
+    expect(widthPatternFactor("hourglass", 1)).toBeCloseTo(1, 6);
+    // Skewed swell peaks early (~0.25) and tapers gradually.
+    expect(widthPatternFactor("skewed-swell", 0.25)).toBeGreaterThan(widthPatternFactor("skewed-swell", 0.75));
+
+    const source = straightPatternRecording("thin-thick-thin");
+    const strokeId = source.strokes[0]!.id;
+    const before = JSON.stringify(source);
+
+    // Profile 5 (asymmetric-swell): left side arches, right side sits flush at 0.
+    const halfLens = renderCaptureRecording(source, {
+      renderer: "centerline-profile",
+      widthPattern: "pressure",
+      widthPatternOverride: "asymmetric-swell",
+      nominalWidth: 40,
+      color: "default",
+      curve: { streamline: 0, minControlSpacing: 0 },
+    }).strokes[0]!;
+    expect(halfLens.effectiveLeftPattern).toBe("thin-thick-thin");
+    expect(halfLens.effectiveRightPattern).toBe("flat");
+    expect(halfLens.controls.every((c) => c.rightRadius === 0)).toBe(true);
+    expect(Math.max(...halfLens.controls.map((c) => c.leftRadius))).toBeGreaterThan(15);
+
+    // Split L/R via strokeOverride: left = thick-thin, right = thin-thick.
+    const split = renderCaptureRecording(source, {
+      renderer: "centerline-profile",
+      widthPattern: "pressure",
+      nominalWidth: 40,
+      color: "default",
+      curve: { streamline: 0, minControlSpacing: 0 },
+      strokeOverrides: {
+        [strokeId]: {
+          leftWidthPattern: "thick-thin",
+          rightWidthPattern: "thin-thick",
+        },
+      },
+    }).strokes[0]!;
+    expect(split.effectiveLeftPattern).toBe("thick-thin");
+    expect(split.effectiveRightPattern).toBe("thin-thick");
+    expect(split.controls[0]!.leftRadius).toBeGreaterThan(split.controls[0]!.rightRadius);
+    expect(split.controls.at(-1)!.rightRadius).toBeGreaterThan(split.controls.at(-1)!.leftRadius);
+
+    // Even a short straight stroke with Capsule / Teardrop renders a richly curved contour (not a 5-sided polygon).
+    const capsule = renderCaptureRecording(source, {
+      renderer: "centerline-profile",
+      widthPattern: "pressure",
+      widthPatternOverride: "rounded-capsule",
+      nominalWidth: 40,
+      color: "default",
+      curve: { streamline: 0, minControlSpacing: 0 },
+    }).strokes[0]!;
+    const capsuleSegments = capsule.paths[0]!.split("L").length;
+    expect(capsuleSegments).toBeGreaterThan(40);
+    expect(JSON.stringify(source)).toBe(before);
   });
 });

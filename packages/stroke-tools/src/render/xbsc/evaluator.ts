@@ -22,11 +22,59 @@ function prepare(model: XbscGeometryModel): PreparedXbsc {
   return { knots, start: knots[model.degree] ?? 0, end: knots[n + 1] ?? 0 };
 }
 
+export function xbscEnvelopeFrom(value: XbscEvaluation, derivative: XbscDerivative): XbscEnvelopePair {
+  const speed = Math.hypot(derivative.x, derivative.y);
+  if (speed < 1e-12) {
+    return {
+      left: { x: value.center.x, y: value.center.y },
+      right: { x: value.center.x, y: value.center.y },
+      leftAdmissible: false,
+      rightAdmissible: false,
+    };
+  }
+  const tangentX = derivative.x / speed;
+  const tangentY = derivative.y / speed;
+  const normalX = -tangentY;
+  const normalY = tangentX;
+
+  const leftRawSine = -derivative.leftRadiusRate / speed;
+  const leftSine = Math.max(-1, Math.min(1, leftRawSine));
+  const leftCosine = Math.sqrt(Math.max(0, 1 - leftSine * leftSine));
+
+  const rightRawSine = -derivative.rightRadiusRate / speed;
+  const rightSine = Math.max(-1, Math.min(1, rightRawSine));
+  const rightCosine = Math.sqrt(Math.max(0, 1 - rightSine * rightSine));
+
+  return {
+    left: {
+      x: value.center.x + tangentX * value.leftRadius * leftSine + normalX * value.leftRadius * leftCosine,
+      y: value.center.y + tangentY * value.leftRadius * leftSine + normalY * value.leftRadius * leftCosine,
+    },
+    right: {
+      x: value.center.x + tangentX * value.rightRadius * rightSine - normalX * value.rightRadius * rightCosine,
+      y: value.center.y + tangentY * value.rightRadius * rightSine - normalY * value.rightRadius * rightCosine,
+    },
+    leftAdmissible: Math.abs(leftRawSine) < 1,
+    rightAdmissible: Math.abs(rightRawSine) < 1,
+  };
+}
+
 export class XbscEvaluator {
   readonly #prepared: PreparedXbsc;
+  readonly #basisValues: Float64Array;
+  readonly #lowerValues: Float64Array;
+  readonly #derivValues: Float64Array;
+  readonly #left: Float64Array;
+  readonly #right: Float64Array;
 
   constructor(readonly model: XbscGeometryModel) {
     this.#prepared = prepare(model);
+    const size = model.degree + 1;
+    this.#basisValues = new Float64Array(size);
+    this.#lowerValues = new Float64Array(size);
+    this.#derivValues = new Float64Array(size);
+    this.#left = new Float64Array(size);
+    this.#right = new Float64Array(size);
   }
 
   get valid(): boolean {
@@ -57,14 +105,20 @@ export class XbscEvaluator {
     return middle;
   }
 
-  #basis(span: number, u: number, degree = this.model.degree): number[] {
-    const values = new Array<number>(degree + 1).fill(0);
-    const left = new Array<number>(degree + 1).fill(0);
-    const right = new Array<number>(degree + 1).fill(0);
+  #computeBasis(span: number, u: number, includeDerivatives: boolean): void {
+    const degree = this.model.degree;
+    const knots = this.#prepared.knots;
+    const values = this.#basisValues;
+    const lower = this.#lowerValues;
+    const left = this.#left;
+    const right = this.#right;
     values[0] = 1;
+    if (includeDerivatives && degree === 1) {
+      lower[0] = 1;
+    }
     for (let column = 1; column <= degree; column += 1) {
-      left[column] = u - this.#prepared.knots[span + 1 - column]!;
-      right[column] = this.#prepared.knots[span + column]! - u;
+      left[column] = u - knots[span + 1 - column]!;
+      right[column] = knots[span + column]! - u;
       let saved = 0;
       for (let row = 0; row < column; row += 1) {
         const denominator = right[row + 1]! + left[column - row]!;
@@ -73,45 +127,109 @@ export class XbscEvaluator {
         saved = left[column - row]! * temporary;
       }
       values[column] = saved;
+      if (includeDerivatives && column === degree - 1) {
+        for (let index = 0; index <= column; index += 1) lower[index] = values[index]!;
+      }
     }
-    return values;
-  }
-
-  #basisDerivatives(span: number, u: number): number[] {
-    const degree = this.model.degree;
-    const values = new Array<number>(degree + 1).fill(0);
-    if (degree === 0) return values;
-    const lower = this.#basis(span, u, degree - 1);
+    if (!includeDerivatives) return;
+    const derivatives = this.#derivValues;
     for (let offset = 0; offset <= degree; offset += 1) {
       const index = span - degree + offset;
-      const firstDenominator = this.#prepared.knots[index + degree]! - this.#prepared.knots[index]!;
-      const secondDenominator = this.#prepared.knots[index + degree + 1]! - this.#prepared.knots[index + 1]!;
-      if (firstDenominator !== 0 && offset >= 1) values[offset]! += degree / firstDenominator * lower[offset - 1]!;
-      if (secondDenominator !== 0 && offset <= degree - 1) values[offset]! -= degree / secondDenominator * lower[offset]!;
+      const firstDenominator = knots[index + degree]! - knots[index]!;
+      const secondDenominator = knots[index + degree + 1]! - knots[index + 1]!;
+      let value = 0;
+      if (firstDenominator !== 0 && offset >= 1) value += (degree / firstDenominator) * lower[offset - 1]!;
+      if (secondDenominator !== 0 && offset <= degree - 1) value -= (degree / secondDenominator) * lower[offset]!;
+      derivatives[offset] = value;
     }
-    return values;
+  }
+
+  evaluateWithDerivative(u: number): { readonly evaluation: XbscEvaluation; readonly derivative: XbscDerivative } {
+    if (!this.valid) {
+      return {
+        evaluation: { u, center: { x: 0, y: 0 }, leftRadius: 0, rightRadius: 0 },
+        derivative: { x: 0, y: 0, leftRadiusRate: 0, rightRadiusRate: 0 },
+      };
+    }
+    const degree = this.model.degree;
+    const n = this.model.controlPoints.length - 1;
+    const parameter = this.#clamp(u);
+    const span = this.#findSpan(parameter);
+    this.#computeBasis(span, parameter, true);
+
+    let dx = 0;
+    let dy = 0;
+    let dLeft = 0;
+    let dRight = 0;
+    const derivatives = this.#derivValues;
+    for (let offset = 0; offset <= degree; offset += 1) {
+      const control = this.model.controlPoints[span - degree + offset]!;
+      const weight = derivatives[offset]!;
+      dx += weight * control.position.x;
+      dy += weight * control.position.y;
+      dLeft += weight * control.leftRadius;
+      dRight += weight * control.rightRadius;
+    }
+
+    if (u >= this.#prepared.end) {
+      const control = this.model.controlPoints[n]!;
+      return {
+        evaluation: {
+          u: this.#prepared.end,
+          center: { x: control.position.x, y: control.position.y },
+          leftRadius: control.leftRadius,
+          rightRadius: control.rightRadius,
+        },
+        derivative: { x: dx, y: dy, leftRadiusRate: dLeft, rightRadiusRate: dRight },
+      };
+    }
+
+    let x = 0;
+    let y = 0;
+    let leftRadius = 0;
+    let rightRadius = 0;
+    const basis = this.#basisValues;
+    for (let offset = 0; offset <= degree; offset += 1) {
+      const control = this.model.controlPoints[span - degree + offset]!;
+      const weight = basis[offset]!;
+      x += weight * control.position.x;
+      y += weight * control.position.y;
+      leftRadius += weight * control.leftRadius;
+      rightRadius += weight * control.rightRadius;
+    }
+    return {
+      evaluation: { u: parameter, center: { x, y }, leftRadius, rightRadius },
+      derivative: { x: dx, y: dy, leftRadiusRate: dLeft, rightRadiusRate: dRight },
+    };
   }
 
   evaluate(u: number): XbscEvaluation {
     if (!this.valid) return { u, center: { x: 0, y: 0 }, leftRadius: 0, rightRadius: 0 };
     const n = this.model.controlPoints.length - 1;
-    if (u >= this.#prepared.end - 1e-12) {
+    if (u >= this.#prepared.end) {
       const control = this.model.controlPoints[n]!;
-      return { u: this.#prepared.end, center: { ...control.position }, leftRadius: control.leftRadius, rightRadius: control.rightRadius };
+      return {
+        u: this.#prepared.end,
+        center: { x: control.position.x, y: control.position.y },
+        leftRadius: control.leftRadius,
+        rightRadius: control.rightRadius,
+      };
     }
     const parameter = this.#clamp(u);
     const span = this.#findSpan(parameter);
-    const basis = this.#basis(span, parameter);
+    this.#computeBasis(span, parameter, false);
+    const basis = this.#basisValues;
     let x = 0;
     let y = 0;
     let leftRadius = 0;
     let rightRadius = 0;
     for (let offset = 0; offset <= this.model.degree; offset += 1) {
       const control = this.model.controlPoints[span - this.model.degree + offset]!;
-      x += basis[offset]! * control.position.x;
-      y += basis[offset]! * control.position.y;
-      leftRadius += basis[offset]! * control.leftRadius;
-      rightRadius += basis[offset]! * control.rightRadius;
+      const weight = basis[offset]!;
+      x += weight * control.position.x;
+      y += weight * control.position.y;
+      leftRadius += weight * control.leftRadius;
+      rightRadius += weight * control.rightRadius;
     }
     return { u: parameter, center: { x, y }, leftRadius, rightRadius };
   }
@@ -120,44 +238,25 @@ export class XbscEvaluator {
     if (!this.valid) return { x: 0, y: 0, leftRadiusRate: 0, rightRadiusRate: 0 };
     const parameter = this.#clamp(u);
     const span = this.#findSpan(parameter);
-    const derivatives = this.#basisDerivatives(span, parameter);
+    this.#computeBasis(span, parameter, true);
+    const derivatives = this.#derivValues;
     let x = 0;
     let y = 0;
     let leftRadiusRate = 0;
     let rightRadiusRate = 0;
     for (let offset = 0; offset <= this.model.degree; offset += 1) {
       const control = this.model.controlPoints[span - this.model.degree + offset]!;
-      x += derivatives[offset]! * control.position.x;
-      y += derivatives[offset]! * control.position.y;
-      leftRadiusRate += derivatives[offset]! * control.leftRadius;
-      rightRadiusRate += derivatives[offset]! * control.rightRadius;
+      const weight = derivatives[offset]!;
+      x += weight * control.position.x;
+      y += weight * control.position.y;
+      leftRadiusRate += weight * control.leftRadius;
+      rightRadiusRate += weight * control.rightRadius;
     }
     return { x, y, leftRadiusRate, rightRadiusRate };
   }
 
   envelope(u: number): XbscEnvelopePair {
-    const value = this.evaluate(u);
-    const derivative = this.derivative(u);
-    const speed = Math.hypot(derivative.x, derivative.y);
-    if (speed < 1e-12) {
-      return { left: value.center, right: value.center, leftAdmissible: false, rightAdmissible: false };
-    }
-    const tangent = { x: derivative.x / speed, y: derivative.y / speed };
-    const normal = { x: -tangent.y, y: tangent.x };
-    const side = (radius: number, rate: number, sign: 1 | -1) => {
-      const rawSine = -rate / speed;
-      const sine = Math.max(-1, Math.min(1, rawSine));
-      const cosine = Math.sqrt(Math.max(0, 1 - sine * sine));
-      return {
-        point: {
-          x: value.center.x + tangent.x * radius * sine + normal.x * sign * radius * cosine,
-          y: value.center.y + tangent.y * radius * sine + normal.y * sign * radius * cosine,
-        },
-        admissible: Math.abs(rawSine) < 1,
-      };
-    };
-    const left = side(value.leftRadius, derivative.leftRadiusRate, 1);
-    const right = side(value.rightRadius, derivative.rightRadiusRate, -1);
-    return { left: left.point, right: right.point, leftAdmissible: left.admissible, rightAdmissible: right.admissible };
+    const { evaluation, derivative } = this.evaluateWithDerivative(u);
+    return xbscEnvelopeFrom(evaluation, derivative);
   }
 }

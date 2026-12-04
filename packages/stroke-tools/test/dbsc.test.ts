@@ -129,6 +129,11 @@ test("mathematical DBSC returns distinct outer and hole contours for a closed tu
   assert.equal(result.holes.length, 1);
   assert.equal(result.holes[0]!.outerContourId, result.outerContours[0]!.id);
   assert.notEqual(result.holes[0]!.winding, result.outerContours[0]!.winding);
+  // Parameters must advance strictly monotonically around the loop with no false self-intersections.
+  for (let index = 1; index < result.samples.length; index += 1) {
+    assert.ok(result.samples[index]!.u > result.samples[index - 1]!.u, "closed DBSC sample parameters must be strictly increasing");
+  }
+  assert.equal(result.diagnostics.filter(({ code }) => code === "geometry.self-intersection").length, 0);
 });
 
 test("zero-length DBSC trajectories render as deterministic disk marks", () => {

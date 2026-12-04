@@ -197,3 +197,96 @@ test("Canvas adaptation is deterministic, DOM-free presentation output", () => {
   assert.equal(first.provenance.processorId, "adapter.canvas.contours");
   assert.deepEqual(first.provenance.sourceIds, [contours.id]);
 });
+
+test("bevel and round joins apply to the outer corner and keep the inner corner crisp", () => {
+  const lTurn: SegmentedCenterline = {
+    start: { x: 0, y: 0 },
+    segments: [
+      { kind: "line", to: { x: 100, y: 0 } },
+      { kind: "line", to: { x: 100, y: 100 } },
+    ],
+    closed: false,
+  };
+  const stroke = model({ kind: "constant", width: 20 }, lTurn, "l-turn");
+  const bevel = renderProfile(stroke, { cap: "butt", join: "bevel" });
+  const pts = bevel.outerContours[0]!.points;
+  // Inner corner on the +Y (left) side is the single intersection (90, 10), no self-intersection.
+  assert.ok(pts.some((p) => Math.abs(p.x - 90) < 1e-6 && Math.abs(p.y - 10) < 1e-6));
+  // Outer corner on the -Y (right) side is beveled between (100, -10) and (110, 0), NOT mitered to (110, -10).
+  assert.ok(pts.some((p) => Math.abs(p.x - 100) < 1e-6 && Math.abs(p.y + 10) < 1e-6));
+  assert.ok(pts.some((p) => Math.abs(p.x - 110) < 1e-6 && Math.abs(p.y) < 1e-6));
+  assert.equal(pts.some((p) => Math.abs(p.x - 110) < 1e-6 && Math.abs(p.y + 10) < 1e-6), false);
+  assert.equal(bevel.diagnostics.some(({ code }) => code === "geometry.self-intersection"), false);
+  // Closing vertex must not duplicate index 0.
+  assert.notDeepEqual(pts[0], pts.at(-1));
+
+  const round = renderProfile(stroke, { cap: "butt", join: "round", roundSegments: 4 });
+  assert.ok(round.outerContours[0]!.points.some((p) => p.x > 105 && p.y < -5 && p.x < 109 && p.y > -9));
+  assert.equal(round.diagnostics.some(({ code }) => code === "geometry.self-intersection"), false);
+});
+
+test("gentle bends do not falsely trigger cusp diagnostics at coarse render tolerances", () => {
+  const gentle: SegmentedCenterline = {
+    start: { x: 0, y: 0 },
+    segments: [
+      { kind: "line", to: { x: 50, y: 0 } },
+      { kind: "line", to: { x: 100, y: 5 } },
+    ],
+    closed: false,
+  };
+  const result = renderProfile(model({ kind: "constant", width: 10 }, gentle, "gentle"), { tolerance: 2.0 });
+  assert.equal(result.diagnostics.some(({ code }) => code === "geometry.cusp"), false);
+});
+
+test("smooth knot interpolation and curved profiles adaptively subdivide even on a straight centerline", () => {
+  const straight: SegmentedCenterline = {
+    start: { x: 0, y: 0 },
+    segments: [{ kind: "line", to: { x: 200, y: 0 } }],
+    closed: false,
+  };
+  const normalized = { kind: "normalized-arc-length" as const };
+  const smoothLens = renderProfile(model({
+    kind: "knots",
+    interpolation: "smooth",
+    knots: [
+      { u: 0, width: 0, attachment: normalized },
+      { u: 0.5, width: 40, attachment: normalized },
+      { u: 1, width: 0, attachment: normalized },
+    ],
+  }, straight, "smooth-lens"), { cap: "butt", tolerance: 0.25 });
+
+  assert.ok(smoothLens.samples.length >= 11, `expected >= 11 smooth samples, got ${smoothLens.samples.length}`);
+  const finer = renderProfile(model({
+    kind: "knots",
+    interpolation: "smooth",
+    knots: [
+      { u: 0, width: 0, attachment: normalized },
+      { u: 0.5, width: 40, attachment: normalized },
+      { u: 1, width: 0, attachment: normalized },
+    ],
+  }, straight, "smooth-lens-fine"), { cap: "butt", tolerance: 0.05 });
+  assert.ok(finer.samples.length > smoothLens.samples.length, "tighter tolerance should refine curved width further");
+  for (const s of smoothLens.samples) {
+    assert.ok(s.leftExtent >= 0 && s.leftExtent <= 20 + 1e-9, `unexpected overshoot extent ${s.leftExtent}`);
+  }
+  const mid = smoothLens.samples.find((s) => Math.abs(s.u - 0.5) < 1e-6);
+  assert.ok(mid, "midpoint knot sample should be present");
+  approximately(mid!.leftExtent, 20, 1e-6);
+
+  // Steeply flaring endpoints with a nonzero floor (e.g. Teardrop/Capsule at 75% variation)
+  // should close with a tangent-matched G1 dome rather than a protruding semicircular nub.
+  const flaringNose = renderProfile(model({
+    kind: "knots",
+    interpolation: "smooth",
+    knots: [
+      { u: 0, width: 6, attachment: normalized },
+      { u: 0.02, width: 22, attachment: normalized },
+      { u: 0.5, width: 40, attachment: normalized },
+      { u: 1, width: 6, attachment: normalized },
+    ],
+  }, straight, "flaring-nose"), { cap: "round", tolerance: 0.25 });
+  const noseBounds = bounds(flaringNose.outerContours[0]!.points);
+  // Without tangent matching, a 3px radius semicircle would protrude to x = -3.0;
+  // G1 tangent matching closes smoothly well inside x > -1.5.
+  assert.ok(noseBounds.minX > -1.5, `expected smooth tangent-matched nose without nub (minX > -1.5), got ${noseBounds.minX}`);
+});

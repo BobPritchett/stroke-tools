@@ -2,7 +2,6 @@ import {
   Activity,
   Boxes,
   Check,
-  ChevronDown,
   CircleHelp,
   Columns2,
   Copy,
@@ -11,14 +10,12 @@ import {
   FolderOpen,
   Gauge,
   Layers3,
-  Maximize2,
   MousePointer2,
   PanelRight,
   Pause,
   Play,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Upload,
   Waypoints,
@@ -78,11 +75,12 @@ import { CaptureWorkspace } from "./CaptureWorkspace";
 import {
   DEFAULT_CAPTURE_CURVE_OPTIONS,
   DEFAULT_WIDTH_VARIATION,
+  createCaptureStrokeCache,
   renderCaptureRecording,
   type CaptureCurveOptions,
   type CapturePreviewResult,
   type WidthPatternId,
-} from "../../capture/src/capture-preview";
+} from "stroke-tools/fit";
 import {
   LabCaptureReviewViewport,
   LabReviewPanels,
@@ -345,14 +343,6 @@ function duration(recording: StrokeRecording): number {
   return Math.max(...samples.map((sample) => sample.time)) - Math.min(...samples.map((sample) => sample.time));
 }
 
-function documentDescription(document: StrokeDocument): string {
-  if (document.kind === "stroke-lab-case" && document.description) {
-    return document.description;
-  }
-  const recording = getRecording(document);
-  return `${recording.strokes.length} immutable raw ${recording.strokes.length === 1 ? "stroke" : "strokes"} from ${recording.provenance.origin.replaceAll("-", " ")}.`;
-}
-
 function CanvasViewport({
   recording,
   pipelineResult,
@@ -447,16 +437,19 @@ function CanvasViewport({
       context.globalAlpha = 1;
     }
     if (showRendered && xbscResult?.kind === "xbsc-diffusion-pipeline") {
-      const { diffusion } = xbscResult;
-      for (let index = 0; index < diffusion.inside.length; index += 1) {
-        if (!diffusion.inside[index]) continue;
-        const offset = index * 4;
-        const red = Math.round(diffusion.rgba[offset]! * 255);
-        const green = Math.round(diffusion.rgba[offset + 1]! * 255);
-        const blue = Math.round(diffusion.rgba[offset + 2]! * 255);
-        context.fillStyle = `rgb(${red} ${green} ${blue})`;
-        context.globalAlpha = diffusion.rgba[offset + 3]! * artworkOpacity;
-        context.fillRect((index % diffusion.width) * diffusion.cellSize, Math.floor(index / diffusion.width) * diffusion.cellSize, diffusion.cellSize, diffusion.cellSize);
+      const { diffusion, rgba } = xbscResult;
+      const offscreen = window.document.createElement("canvas");
+      offscreen.width = rgba.width;
+      offscreen.height = rgba.height;
+      const offContext = offscreen.getContext("2d");
+      if (offContext) {
+        const pixels = new Uint8ClampedArray(rgba.data);
+        offContext.putImageData(new ImageData(pixels, rgba.width, rgba.height), 0, 0);
+        context.save();
+        context.globalAlpha = artworkOpacity;
+        context.imageSmoothingEnabled = false;
+        context.drawImage(offscreen, 0, 0, diffusion.width * diffusion.cellSize, diffusion.height * diffusion.cellSize);
+        context.restore();
       }
       context.globalAlpha = 1;
     } else if (showRendered && xbscResult) {
@@ -1299,11 +1292,59 @@ function SampleTimeline({
 }
 
 function ArtifactPreview({ label, value, open = true }: { label: string; value: unknown; open?: boolean }) {
+  const [expanded, setExpanded] = useState(open);
+  const formatted = useMemo(() => expanded ? JSON.stringify(value, null, 2) : "", [expanded, value]);
   return (
-    <details className="artifact-preview" open={open}>
+    <details
+      className="artifact-preview"
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
       <summary>{label}</summary>
-      <pre>{JSON.stringify(value, null, 2)}</pre>
+      {expanded ? <pre>{formatted}</pre> : null}
     </details>
+  );
+}
+
+function ReviewPipelineInspector({
+  mode,
+  preview,
+  pattern,
+  widthScale,
+  widthVariation,
+  curve,
+}: {
+  mode: Exclude<LabReviewMode, "pipeline">;
+  preview: CapturePreviewResult;
+  pattern: WidthPatternId;
+  widthScale: number;
+  widthVariation: number;
+  curve: CaptureCurveOptions;
+}) {
+  const totalControls = preview.strokes.reduce((sum, stroke) => sum + stroke.controls.length, 0);
+  const diagnostics = preview.strokes.flatMap((stroke) => stroke.diagnostics);
+  return (
+    <div className="inspector-content">
+      <section className="inspector-section">
+        <div className="section-heading"><span>Review derivation</span><span className="success-count">active in viewport</span></div>
+        <dl className="option-list">
+          <div><dt>Line model</dt><dd>{mode === "centerline-profile" ? "Centerline + profile" : mode.toUpperCase()}</dd></div>
+          {mode === "centerline-profile" ? <div><dt>Width pattern</dt><dd>{pattern}</dd></div> : <div><dt>Spline degree</dt><dd>{curve.degree}</dd></div>}
+          <div><dt>Width scale</dt><dd>{Math.round(widthScale * 100)}%</dd></div>
+          <div><dt>Variation</dt><dd>{Math.round(widthVariation * 100)}%</dd></div>
+          <div><dt>Reduced controls</dt><dd>{totalControls}</dd></div>
+          <div><dt>Diagnostics</dt><dd>{diagnostics.length}</dd></div>
+        </dl>
+      </section>
+      <section className="inspector-section pipeline-results" data-testid="review-pipeline-results">
+        <div className="section-heading"><span>Derived artifacts</span><span className="success-count">complete</span></div>
+        <ArtifactPreview label="Reduced controls" value={preview.strokes.map(({ sourceStrokeId, controls }) => ({ sourceStrokeId, controls }))} open={false} />
+        <ArtifactPreview label="Width profiles" value={preview.strokes.map(({ sourceStrokeId, widthProfile }) => ({ sourceStrokeId, widthProfile }))} open={false} />
+        <ArtifactPreview label="Diagnostics" value={diagnostics} />
+        <ArtifactPreview label="SVG paths" value={preview.strokes.map(({ sourceStrokeId, paths }) => ({ sourceStrokeId, paths }))} open={false} />
+        <ArtifactPreview label="Provenance" value={preview.provenance} open={false} />
+      </section>
+    </div>
   );
 }
 
@@ -1325,7 +1366,6 @@ function BrushPipelineInspector({
             <div className="pipeline-row" key={`${processor.id}-${index}`}>
               <span className={processor.enabled ? "pipeline-status enabled" : "pipeline-status"}>{processor.enabled ? <Check size={12} /> : null}</span>
               <div><strong>{processor.id.split(".").at(-1)}</strong><small>{processor.id} · v{processor.version}</small></div>
-              <ChevronDown size={14} />
             </div>
           ))}
         </div>
@@ -1469,9 +1509,6 @@ function PipelineInspector({
       <section className="inspector-section">
         <div className="section-heading">
           <span>Processors</span>
-          <button type="button" className="icon-button small" aria-label="Processor options">
-            <SlidersHorizontal size={14} />
-          </button>
         </div>
         {processorRows.length > 0 ? (
           <div className="pipeline-stack">
@@ -1484,7 +1521,6 @@ function PipelineInspector({
                   <strong>{processor.id.split(".").at(-1)}</strong>
                   <small>{processor.id} · v{processor.version}</small>
                 </div>
-                <ChevronDown size={14} />
               </div>
             ))}
           </div>
@@ -1523,7 +1559,6 @@ function PipelineInspector({
             <strong>{pipeline?.model.kind ?? "raw-recording"}</strong>
             <small>{pipeline?.model.fitterId ?? "No fitted model"}</small>
           </div>
-          <ChevronDown size={14} />
         </div>
       </section>
 
@@ -1535,7 +1570,6 @@ function PipelineInspector({
             <strong>{pipeline?.renderer.id ?? recording.preview.rendererId}</strong>
             <small>v{pipeline?.renderer.version ?? recording.preview.rendererVersion}</small>
           </div>
-          <ChevronDown size={14} />
         </div>
         <dl className="option-list">
           {Object.entries(effectiveRendererOptions).slice(0, 6).map(([key, value]) => (
@@ -1546,7 +1580,7 @@ function PipelineInspector({
 
       {document.kind === "stroke-lab-case" && document.expectations?.length ? (
         <section className="inspector-section">
-          <div className="section-heading"><span>Expectations</span><span className="success-count">{document.expectations.length} passing</span></div>
+          <div className="section-heading"><span>Expectations</span><span className="success-count">{document.expectations.length} declared</span></div>
           {document.expectations.map((expectation) => (
             <div className="expectation" key={expectation.id}>
               <Check size={13} />
@@ -1700,8 +1734,11 @@ export function App() {
   const [playhead, setPlayhead] = useState(() => getTimelineBounds(getRecording(initialExample.document))[1]);
   const [selection, setSelection] = useState<SampleSelection | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [reviewMode, setReviewMode] = useState<LabReviewMode>(() => initialLabReviewMode(initialExample.document));
   const [reviewPattern, setReviewPattern] = useState<WidthPatternId>("pressure");
+  const [reviewLeftPattern, setReviewLeftPattern] = useState<WidthPatternId>("pressure");
+  const [reviewRightPattern, setReviewRightPattern] = useState<WidthPatternId>("pressure");
   const [reviewWidthScale, setReviewWidthScale] = useState(1);
   const [reviewWidthVariation, setReviewWidthVariation] = useState(DEFAULT_WIDTH_VARIATION);
   const [reviewCurve, setReviewCurve] = useState<CaptureCurveOptions>(DEFAULT_CAPTURE_CURVE_OPTIONS);
@@ -1722,6 +1759,7 @@ export function App() {
   const trackedPipelineAvailable = pipelineResult !== null || brushResult !== null || xbscResult !== null;
   const [overlays, setOverlays] = useState<Set<string>>(() => initialOverlaysFor(initialExample.document));
   const fileInput = useRef<HTMLInputElement>(null);
+  const reviewCacheRef = useRef(createCaptureStrokeCache());
   const recording = getRecording(document);
   const reviewPreview = useMemo<CapturePreviewResult | null>(() => reviewMode === "pipeline" ? null : renderCaptureRecording(recording, {
     renderer: reviewMode,
@@ -1732,8 +1770,14 @@ export function App() {
     widthScale: reviewWidthScale,
     color: "default",
     curve: reviewCurve,
-    ...(reviewMode === "centerline-profile" ? { widthPatternOverride: reviewPattern } : {}),
-  }), [recording, reviewMode, reviewPattern, reviewWidthScale, reviewWidthVariation, reviewCurve]);
+    ...(reviewMode === "centerline-profile"
+      ? {
+          widthPatternOverride: reviewPattern,
+          leftWidthPatternOverride: reviewLeftPattern,
+          rightWidthPatternOverride: reviewRightPattern,
+        }
+      : {}),
+  }, reviewCacheRef.current), [recording, reviewMode, reviewPattern, reviewLeftPattern, reviewRightPattern, reviewWidthScale, reviewWidthVariation, reviewCurve]);
   const automaticPipelineAvailable = trackedPipelineAvailable || reviewPreview !== null;
   const reviewDiagnostics = useMemo(() => collectLabReviewDiagnostics(
     reviewPreview,
@@ -1806,6 +1850,8 @@ export function App() {
     setOverlays(initialOverlaysFor(next));
     setReviewMode(initialLabReviewMode(next));
     setReviewPattern("pressure");
+    setReviewLeftPattern("pressure");
+    setReviewRightPattern("pressure");
     setReviewWidthScale(1);
     setReviewWidthVariation(DEFAULT_WIDTH_VARIATION);
     setReviewCurve(DEFAULT_CAPTURE_CURVE_OPTIONS);
@@ -1922,7 +1968,7 @@ export function App() {
           <button type="button" className="top-button" onClick={() => setCaptureOpen(true)}><MousePointer2 size={15} /> Capture</button>
           <button type="button" className="top-button" onClick={() => fileInput.current?.click()}><Upload size={15} /> Import</button>
           <button type="button" className="top-button" onClick={exportDocument}><Download size={15} /> Export</button>
-          <button type="button" className="icon-button help" aria-label="About Stroke Tools Lab"><CircleHelp size={18} /></button>
+          <button type="button" className="icon-button help" aria-label="About Stroke Tools Lab" aria-expanded={helpOpen} onClick={() => setHelpOpen((value) => !value)}><CircleHelp size={18} /></button>
         </div>
         <input ref={fileInput} type="file" accept=".json,.stroke.json,.case.json,application/json" hidden onChange={onFileChange} />
       </header>
@@ -1961,13 +2007,12 @@ export function App() {
 
       <main className="workbench">
         <section className="document-heading">
-          <div>
-            <div className="eyebrow"><span className={`file-kind ${document.kind === "stroke-lab-case" ? "case" : "recording"}`}>{fileLabel(document)}</span><span>{sourceName}</span><span className="verified"><Check size={11} /> Valid</span></div>
+          <div className="document-title-row">
             <h1>{titleFor(document)}</h1>
-            <p>{documentDescription(document)}</p>
+            <span className={`file-kind ${document.kind === "stroke-lab-case" ? "case" : "recording"}`}>{fileLabel(document)}</span>
           </div>
           <span className={automaticPipelineAvailable ? "pipeline-auto-status is-ready" : "pipeline-auto-status"}>
-            <Sparkles size={14} /> {comparisonEnabled && pipelineBState.result ? "Pipelines A/B rendered automatically" : reviewPreview ? `${reviewMode === "centerline-profile" ? "Centerline" : reviewMode.toUpperCase()} review rendered automatically` : automaticPipelineAvailable ? "Tracked pipeline rendered automatically" : "Raw preview · no compatible pipeline"}
+            <Sparkles size={14} /> {comparisonEnabled && pipelineBState.result ? "A/B Compare" : reviewPreview ? `${reviewMode === "centerline-profile" ? "Centerline" : reviewMode.toUpperCase()} review` : automaticPipelineAvailable ? "Tracked pipeline" : "Raw preview"}
           </span>
         </section>
 
@@ -1987,12 +2032,18 @@ export function App() {
               mode={reviewMode}
               pipelineAvailable={trackedPipelineAvailable}
               pattern={reviewPattern}
+              leftPattern={reviewLeftPattern}
+              rightPattern={reviewRightPattern}
               widthScale={reviewWidthScale}
               widthVariation={reviewWidthVariation}
               controlsOpen={reviewControlsOpen}
               diagnosticsOpen={reviewDiagnosticsOpen}
               onModeChange={changeReviewMode}
               onPatternChange={setReviewPattern}
+              onSidePatternsChange={(left, right) => {
+                setReviewLeftPattern(left);
+                setReviewRightPattern(right);
+              }}
               onWidthScaleChange={setReviewWidthScale}
               onWidthVariationChange={setReviewWidthVariation}
               onControlsToggle={() => setReviewControlsOpen((value) => !value)}
@@ -2006,7 +2057,6 @@ export function App() {
             <button type="button" className="tool-icon" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.6, value - 0.1))}><ZoomOut size={15} /></button>
             <span className="zoom-value">{Math.round(zoom * 100)}%</span>
             <button type="button" className="tool-icon" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(2, value + 0.1))}><ZoomIn size={15} /></button>
-            <button type="button" className="tool-icon" aria-label="Fit to viewport" onClick={() => setZoom(1)}><Maximize2 size={14} /></button>
             <button type="button" className={`tool-icon inspector-toggle ${inspectorOpen ? "is-active" : ""}`} aria-label="Toggle inspector" onClick={() => setInspectorOpen((value) => !value)}><PanelRight size={15} /></button>
           </div>
 
@@ -2091,17 +2141,28 @@ export function App() {
           <button type="button" className={inspectorTab === "document" ? "is-active" : ""} onClick={() => setInspectorTab("document")}><Boxes size={14} /> Data</button>
         </div>
         {inspectorTab === "pipeline" ? (
-          <>
-            {comparisonEnabled ? <div className="pipeline-picker"><SegmentControl value={activePipeline} onChange={(value) => setActivePipeline(value as ComparisonPipelineId)} options={[{ value: "a", label: "Pipeline A" }, { value: "b", label: "Pipeline B" }]} /></div> : null}
-            {brushResult ? <BrushPipelineInspector document={document} result={brushResult} /> : xbscResult ? <XbscPipelineInspector document={document} result={xbscResult} /> : (
-              <PipelineInspector
-                document={document}
-                state={comparisonEnabled && activePipeline === "b" ? pipelineBState : pipelineAState}
-                baselineControls={baselineControls ?? pipelineAState.controls}
-                onControlsChange={comparisonEnabled && activePipeline === "b" ? setPipelineBControls : setPipelineAControls}
-              />
-            )}
-          </>
+          reviewMode !== "pipeline" && reviewPreview ? (
+            <ReviewPipelineInspector
+              mode={reviewMode}
+              preview={reviewPreview}
+              pattern={reviewPattern}
+              widthScale={reviewWidthScale}
+              widthVariation={reviewWidthVariation}
+              curve={reviewCurve}
+            />
+          ) : (
+            <>
+              {comparisonEnabled ? <div className="pipeline-picker"><SegmentControl value={activePipeline} onChange={(value) => setActivePipeline(value as ComparisonPipelineId)} options={[{ value: "a", label: "Pipeline A" }, { value: "b", label: "Pipeline B" }]} /></div> : null}
+              {brushResult ? <BrushPipelineInspector document={document} result={brushResult} /> : xbscResult ? <XbscPipelineInspector document={document} result={xbscResult} /> : (
+                <PipelineInspector
+                  document={document}
+                  state={comparisonEnabled && activePipeline === "b" ? pipelineBState : pipelineAState}
+                  baselineControls={baselineControls ?? pipelineAState.controls}
+                  onControlsChange={comparisonEnabled && activePipeline === "b" ? setPipelineBControls : setPipelineAControls}
+                />
+              )}
+            </>
+          )
         ) : inspectorTab === "signals" ? (
           <SignalsInspector recording={recording} playhead={playhead} selection={selection} onSelect={(next) => selectSample(next, false)} />
         ) : inspectorTab === "review" ? (
@@ -2113,6 +2174,21 @@ export function App() {
 
       {error ? <div className="error-banner" role="alert"><div><strong>Could not load document</strong><span>{error}</span></div><button type="button" onClick={() => setError(null)} aria-label="Dismiss error"><X size={17} /></button></div> : null}
       {toast ? <div className="toast" role="status"><Check size={15} />{toast}</div> : null}
+      {helpOpen ? (
+        <div className="lab-capture-overlay" role="dialog" aria-modal="true" aria-label="About Stroke Tools Lab" onClick={() => setHelpOpen(false)}>
+          <section className="lab-capture-dialog" style={{ maxWidth: "520px", height: "auto" }} onClick={(event) => event.stopPropagation()}>
+            <header className="lab-capture-header">
+              <div><h2>Stroke Tools Lab</h2><p>Inspection and comparison harness for immutable pointer recordings and versioned renderers.</p></div>
+              <button type="button" onClick={() => setHelpOpen(false)} aria-label="Close help"><X size={18} /></button>
+            </header>
+            <div style={{ padding: "16px 20px", fontSize: "13px", lineHeight: 1.55 }}>
+              <p><strong>Pipeline mode</strong> executes the exact processors declared by a tracked <code>.case.json</code> fixture and enables A/B comparison on profile cases.</p>
+              <p><strong>Centerline / DBSC / XBSC modes</strong> refit any recording interactively using the shared <code>stroke-tools/fit</code> pipeline without modifying source samples.</p>
+              <p><strong>Capture</strong> opens the embedded <code>stroke-tools/react</code> drawing pad so you can draw locally and inspect the validated recording immediately.</p>
+            </div>
+          </section>
+        </div>
+      ) : null}
       <CaptureWorkspace open={captureOpen} onClose={() => setCaptureOpen(false)} onUseRecording={useCapturedRecording} />
     </div>
   );

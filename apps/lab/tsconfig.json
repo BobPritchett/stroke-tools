@@ -7,6 +7,8 @@
     "paths": {
       "stroke-tools/data": ["../../packages/stroke-tools/src/data.ts"],
       "stroke-tools/input": ["../../packages/stroke-tools/src/input.ts"],
+      "stroke-tools/fit": ["../../packages/stroke-tools/src/fit.ts"],
+      "stroke-tools/react": ["../../packages/stroke-tools/src/react.ts"],
       "stroke-tools/render/profile": ["../../packages/stroke-tools/src/render-profile.ts"],
       "stroke-tools/render/dbsc": ["../../packages/stroke-tools/src/render-dbsc.ts"],
       "stroke-tools/render": ["../../packages/stroke-tools/src/render.ts"]

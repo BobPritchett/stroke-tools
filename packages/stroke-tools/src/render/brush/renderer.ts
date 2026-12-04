@@ -80,7 +80,7 @@ interface InterpolatedPoint {
   readonly tangent: number;
 }
 
-function interpolate(model: StampedBrushModel, arcLength: number): InterpolatedPoint {
+function interpolate(model: StampedBrushModel, arcLength: number, cursor: { index: number }): InterpolatedPoint {
   const points = model.trajectory;
   const last = points.at(-1)!;
   if (points.length === 1 || arcLength <= 0) {
@@ -94,8 +94,10 @@ function interpolate(model: StampedBrushModel, arcLength: number): InterpolatedP
       tangent: next ? Math.atan2(next.point.y - points[0]!.point.y, next.point.x - points[0]!.point.x) : 0,
     };
   }
-  let rightIndex = points.findIndex((point) => point.distance >= arcLength);
-  if (rightIndex < 1) rightIndex = points.length - 1;
+  while (cursor.index < points.length - 1 && points[cursor.index]!.distance < arcLength) {
+    cursor.index += 1;
+  }
+  const rightIndex = Math.max(1, Math.min(cursor.index, points.length - 1));
   const right = points[rightIndex] ?? last;
   const left = points[rightIndex - 1] ?? right;
   const span = right.distance - left.distance;
@@ -141,11 +143,15 @@ function stampShape(model: StampedBrushModel, scale: number, spread: number): Br
   };
 }
 
-function stampContains(stamp: BrushStamp, point: Point): boolean {
-  const cosine = Math.cos(-stamp.rotation);
-  const sine = Math.sin(-stamp.rotation);
-  const dx = point.x - stamp.center.x;
-  const dy = point.y - stamp.center.y;
+function stampContainsPrepared(
+  stamp: BrushStamp,
+  px: number,
+  py: number,
+  cosine: number,
+  sine: number,
+): boolean {
+  const dx = px - stamp.center.x;
+  const dy = py - stamp.center.y;
   const x = dx * cosine - dy * sine;
   const y = dx * sine + dy * cosine;
   if (stamp.shape.kind === "ellipse") {
@@ -154,12 +160,15 @@ function stampContains(stamp: BrushStamp, point: Point): boolean {
     return radiusX > 0 && radiusY > 0 && (x * x) / (radiusX * radiusX) + (y * y) / (radiusY * radiusY) <= 1;
   }
   const points = stamp.shape.points;
-  if (points.length < 3) return false;
+  const scale = stamp.shape.scale;
+  if (points.length < 3 || scale <= 1e-12) return false;
+  const sx = x / scale;
+  const sy = y / scale;
   let sign = 0;
   for (let index = 0; index < points.length; index += 1) {
     const a = points[index]!;
     const b = points[(index + 1) % points.length]!;
-    const cross = (b.x - a.x) * (y / stamp.shape.scale - a.y) - (b.y - a.y) * (x / stamp.shape.scale - a.x);
+    const cross = (b.x - a.x) * (sy - a.y) - (b.y - a.y) * (sx - a.x);
     if (cross !== 0) {
       const nextSign = Math.sign(cross);
       if (sign !== 0 && nextSign !== sign) return false;
@@ -182,25 +191,29 @@ function accumulateCoverage(
   const alpha = new Array<number>(columns * rows).fill(0);
   let maximumLayers = 0;
   for (const stamp of stamps) {
+    if (stamp.shape.kind === "convex-polygon" && stamp.shape.points.length < 3) continue;
     const radius = stamp.shape.kind === "ellipse"
       ? Math.max(stamp.shape.width, stamp.shape.height) / 2
-      : Math.max(...stamp.shape.points.map((point) => Math.hypot(point.x, point.y))) * stamp.shape.scale;
+      : stamp.shape.points.reduce((best, point) => Math.max(best, Math.hypot(point.x, point.y)), 0) * stamp.shape.scale;
     const minColumn = clamp(Math.floor((stamp.center.x - radius) / options.coverageCellSize), 0, columns - 1);
     const maxColumn = clamp(Math.floor((stamp.center.x + radius) / options.coverageCellSize), 0, columns - 1);
     const minRow = clamp(Math.floor((stamp.center.y - radius) / options.coverageCellSize), 0, rows - 1);
     const maxRow = clamp(Math.floor((stamp.center.y + radius) / options.coverageCellSize), 0, rows - 1);
+    const cosine = Math.cos(-stamp.rotation);
+    const sine = Math.sin(-stamp.rotation);
+    const sourceAlpha = clamp(stamp.color.alpha * stamp.opacity * stamp.deposition, 0, 1);
     for (let row = minRow; row <= maxRow; row += 1) {
+      const py = (row + 0.5) * options.coverageCellSize;
+      const rowOffset = row * columns;
       for (let column = minColumn; column <= maxColumn; column += 1) {
-        const point = {
-          x: (column + 0.5) * options.coverageCellSize,
-          y: (row + 0.5) * options.coverageCellSize,
-        };
-        if (!stampContains(stamp, point)) continue;
-        const index = row * columns + column;
-        layers[index] = layers[index]! + 1;
-        maximumLayers = Math.max(maximumLayers, layers[index]!);
-        const sourceAlpha = clamp(stamp.color.alpha * stamp.opacity * stamp.deposition, 0, 1);
-        alpha[index] = alpha[index]! + (1 - alpha[index]!) * sourceAlpha;
+        const px = (column + 0.5) * options.coverageCellSize;
+        if (!stampContainsPrepared(stamp, px, py, cosine, sine)) continue;
+        const index = rowOffset + column;
+        const nextLayers = layers[index]! + 1;
+        layers[index] = nextLayers;
+        if (nextLayers > maximumLayers) maximumLayers = nextLayers;
+        const prevAlpha = alpha[index]!;
+        alpha[index] = prevAlpha + (1 - prevAlpha) * sourceAlpha;
       }
     }
   }
@@ -247,8 +260,9 @@ export function renderStampedBrush(
   const totalLength = model.trajectory.at(-1)?.distance ?? 0;
   const stamps: BrushStamp[] = [];
   let distance = 0;
+  const cursor = { index: 1 };
   while (model.trajectory.length > 0 && model.nib.kind !== "preset") {
-    const sample = interpolate(model, Math.min(distance, totalLength));
+    const sample = interpolate(model, Math.min(distance, totalLength), cursor);
     const normalizedSpeed = clamp((sample.speed ?? resolved.referenceSpeed) / resolved.referenceSpeed, 0, 4);
     const pressureScale = sample.pressure === undefined
       ? 1
@@ -291,7 +305,9 @@ export function renderStampedBrush(
     }
     if (totalLength === 0 || distance >= totalLength) break;
     const spacingFactor = Math.max(0.05, 1 + resolved.velocitySpacingInfluence * (normalizedSpeed - 1));
-    distance = Math.min(totalLength, distance + resolved.spacing * spacingFactor);
+    const step = resolved.spacing * spacingFactor;
+    const nextDistance = distance + step;
+    distance = totalLength - nextDistance <= 1e-9 ? totalLength : Math.min(totalLength, nextDistance);
   }
   const coverage = accumulateCoverage(resultId, stamps, surface.width, surface.height, resolved);
   return {

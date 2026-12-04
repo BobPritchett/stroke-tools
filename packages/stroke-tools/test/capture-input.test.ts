@@ -208,3 +208,12 @@ test("local export validates and emits reproducible canonical recording JSON", (
   assert.equal(parseStrokeDocumentJson(exported.text).id, recording.id);
   assert.equal(exported.processorId, "export.recording.canonical-json");
 });
+
+test("begin cleans up active pointer state when the initial event timestamp precedes recording origin", () => {
+  const session = new PointerCaptureSession(sessionOptions());
+  assert.throws(() => session.begin(dispatched("pointerdown", measurement(900, 10, 10))), RangeError);
+  assert.equal(session.hasActivePointer(7), false);
+  session.begin(dispatched("pointerdown", measurement(1010, 20, 20)));
+  session.up(dispatched("pointerup", measurement(1020, 25, 20, { buttons: 0 })));
+  assert.equal(session.finish().recording.strokes.length, 1);
+});

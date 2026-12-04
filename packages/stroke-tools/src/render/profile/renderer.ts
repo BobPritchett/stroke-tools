@@ -23,18 +23,28 @@ function signedArea(points: readonly Point[]): number {
   return area / 2;
 }
 
-function segmentIntersection(a: Point, b: Point, c: Point, d: Point, tolerance: number): Point | undefined {
+function segmentIntersection(a: Point, b: Point, c: Point, d: Point): Point | undefined {
+  if (
+    Math.max(a.x, b.x) < Math.min(c.x, d.x) ||
+    Math.max(c.x, d.x) < Math.min(a.x, b.x) ||
+    Math.max(a.y, b.y) < Math.min(c.y, d.y) ||
+    Math.max(c.y, d.y) < Math.min(a.y, b.y)
+  ) {
+    return undefined;
+  }
   const abx = b.x - a.x;
   const aby = b.y - a.y;
   const cdx = d.x - c.x;
   const cdy = d.y - c.y;
   const denominator = abx * cdy - aby * cdx;
-  if (Math.abs(denominator) <= tolerance) return undefined;
+  const scale = Math.hypot(abx, aby) * Math.hypot(cdx, cdy);
+  if (scale === 0 || Math.abs(denominator) <= scale * 1e-12) return undefined;
   const acx = c.x - a.x;
   const acy = c.y - a.y;
   const t = (acx * cdy - acy * cdx) / denominator;
   const u = (acx * aby - acy * abx) / denominator;
-  if (t <= tolerance || t >= 1 - tolerance || u <= tolerance || u >= 1 - tolerance) return undefined;
+  const eps = 1e-9;
+  if (t <= eps || t >= 1 - eps || u <= eps || u >= 1 - eps) return undefined;
   return { x: a.x + t * abx, y: a.y + t * aby };
 }
 
@@ -51,7 +61,7 @@ function centerlineDiagnostics(
     const incoming = { x: current.x - previous.x, y: current.y - previous.y };
     const outgoing = { x: next.x - current.x, y: next.y - current.y };
     const product = Math.hypot(incoming.x, incoming.y) * Math.hypot(outgoing.x, outgoing.y);
-    if (product > tolerance && (incoming.x * outgoing.x + incoming.y * outgoing.y) / product < -1 + tolerance) {
+    if (product > 1e-12 && (incoming.x * outgoing.x + incoming.y * outgoing.y) / product < -1 + 1e-3) {
       diagnostics.push({
         code: "geometry.cusp",
         severity: "warning",
@@ -62,7 +72,7 @@ function centerlineDiagnostics(
   }
   for (let first = 0; first < points.length - 1; first += 1) {
     for (let second = first + 2; second < points.length - 1; second += 1) {
-      const intersection = segmentIntersection(points[first]!, points[first + 1]!, points[second]!, points[second + 1]!, tolerance);
+      const intersection = segmentIntersection(points[first]!, points[first + 1]!, points[second]!, points[second + 1]!);
       if (intersection) {
         diagnostics.push({
           code: "geometry.self-intersection",
@@ -81,7 +91,7 @@ function centerlineDiagnostics(
 
 function markPoints(model: SampledCenterlineProfileModel, segments: number): Point[] {
   const center = model.centerline[0]!.point;
-  const width = model.profile[0]!.width;
+  const width = model.profile.reduce((best, entry) => Math.max(best, entry.width), model.profile[0]!.width);
   const radius = width / 2;
   const nib = model.nib;
   if (nib.kind === "convex-polygon") {
@@ -173,7 +183,7 @@ export function renderBaselineProfile(
     const startAngle = Math.atan2(tangents[0]!.y, tangents[0]!.x);
     const endCap = arc(points[last]!, model.profile[last]!.width / 2, endAngle + Math.PI / 2, endAngle - Math.PI / 2, resolved.roundSegments);
     const startCap = arc(points[0]!, model.profile[0]!.width / 2, startAngle - Math.PI / 2, startAngle - Math.PI * 3 / 2, resolved.roundSegments);
-    contourPoints = [...left, ...endCap.slice(1), ...right.slice().reverse().slice(1), ...startCap.slice(1)];
+    contourPoints = [...left, ...endCap.slice(1), ...right.slice().reverse().slice(1), ...startCap.slice(1, -1)];
   }
   return {
     kind: "numerical-contours",

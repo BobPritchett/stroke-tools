@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import test from "node:test";
 
 import type { LabCase } from "../src/data/types.js";
@@ -130,8 +131,10 @@ test("XBSC SVG and Canvas adapters are deterministic presentation over one numer
   assert.equal(canvas.paths[0]!.commands.at(-1)!.kind, "close-path");
 });
 
+const examplesRoot = resolve(import.meta.dirname, "../../../examples");
+
 test("the tracked XBSC lab case runs end to end without mutating its recording", async () => {
-  const source = await readFile("../../examples/cases/xbsc-asymmetric-caps.case.json", "utf8");
+  const source = await readFile(resolve(examplesRoot, "cases/xbsc-asymmetric-caps.case.json"), "utf8");
   const labCase = JSON.parse(source) as LabCase;
   const before = JSON.stringify(labCase.recording);
   const result = runXbscGeometryPipeline(labCase);
@@ -224,7 +227,7 @@ test("XBSC diffusion SVG and RGBA adapters are deterministic and provenance-bear
 });
 
 test("the tracked XBSC diffusion case runs end to end without mutating its source", async () => {
-  const source = await readFile("../../examples/cases/xbsc-diffusion.case.json", "utf8");
+  const source = await readFile(resolve(examplesRoot, "cases/xbsc-diffusion.case.json"), "utf8");
   const labCase = JSON.parse(source) as LabCase;
   const before = JSON.stringify(labCase);
   const result = runXbscDiffusionPipeline(labCase);
@@ -233,10 +236,87 @@ test("the tracked XBSC diffusion case runs end to end without mutating its sourc
   assert.equal(result.colorModel.controls.length, result.model.controlPoints.length);
   assert.ok(result.diffusion.inside.some(Boolean));
   assert.equal(result.diffusion.converged, true);
-  assert.equal(result.diffusion.iterations, 57);
-  assert.equal(result.diffusion.inside.filter(Boolean).length, 2758);
-  assert.equal(result.diffusion.boundary.filter((kind) => kind !== "none").length, 248);
+  assert.equal(result.diffusion.iterations, 47);
+  assert.equal(result.diffusion.inside.filter(Boolean).length, 2749);
+  assert.equal(result.diffusion.boundary.filter((kind) => kind !== "none").length, 304);
   assert.ok(result.diffusionSvg.runs.length > 0);
   assert.equal(result.rgba.data.length, result.diffusion.width * result.diffusion.height * 4);
   assert.deepEqual(result.provenance.sourceIds.slice(0, 2), [labCase.id, labCase.recording.id]);
+});
+
+test("XBSC tapered circular caps advance smoothly from analytical envelope contact angles", () => {
+  const result = renderXbscGeometry(createXbscGeometryModel([
+    { position: { x: 0, y: 0 }, leftRadius: 30, rightRadius: 30 },
+    { position: { x: 25, y: 0 }, leftRadius: 10, rightRadius: 10 },
+  ], { id: "tapered-cap", degree: 1, startCap: { kind: "circular" }, endCap: { kind: "circular" } }), {
+    baseSamples: 2,
+    capSegments: 8,
+    tolerance: 100,
+  });
+  const endCap = result.boundarySections.find(({ kind }) => kind === "end-cap")!;
+  // At x=25, r=10, r'=-20/25=-0.8 => envelope endpoints are at x = 25 + 10*0.8 = 33.
+  // Every interior cap point must sit strictly ahead of x=33 without backtracking.
+  approximately(endCap.points[0]!.x, 33, 1e-9);
+  for (const point of endCap.points.slice(1, -1)) {
+    assert.ok(point.x > 33, `expected cap point x=${point.x} to stay ahead of envelope contact x=33`);
+  }
+});
+
+test("XBSC asymmetric circular caps are G1 tangent-continuous with both left and right envelopes", () => {
+  const result = renderXbscGeometry(createXbscGeometryModel([
+    { position: { x: 0, y: 0 }, leftRadius: 24, rightRadius: 6 },
+    { position: { x: 80, y: 0 }, leftRadius: 34, rightRadius: 12 },
+  ], { id: "asymmetric-cap", degree: 1, startCap: { kind: "circular" }, endCap: { kind: "circular" } }), {
+    baseSamples: 2,
+    capSegments: 16,
+    tolerance: 100,
+  });
+  const startCap = result.boundarySections.find(({ kind }) => kind === "start-cap")!;
+  const endCap = result.boundarySections.find(({ kind }) => kind === "end-cap")!;
+  assert.equal(startCap.points.length, 17);
+  assert.equal(endCap.points.length, 17);
+  // Check start cap leaves smoothly outward (x strictly decreasing from right contact, then curving around to left contact).
+  const startFirstDir = {
+    x: startCap.points[1]!.x - startCap.points[0]!.x,
+    y: startCap.points[1]!.y - startCap.points[0]!.y,
+  };
+  const startLastDir = {
+    x: startCap.points.at(-1)!.x - startCap.points.at(-2)!.x,
+    y: startCap.points.at(-1)!.y - startCap.points.at(-2)!.y,
+  };
+  assert.ok(startFirstDir.x < 0, "start cap should depart outward (-x) from right envelope");
+  assert.ok(startLastDir.x > 0, "start cap should arrive back (+x) smoothly onto left envelope");
+  // Check end cap stays cleanly ahead of its endpoints and returns smoothly without a notch.
+  const endMaxX = Math.max(...endCap.points.map(({ x }) => x));
+  assert.ok(endMaxX > 80 + 18, `expected asymmetric end cap dome to extend smoothly beyond x=98, got ${endMaxX}`);
+});
+
+test("XBSC diffusion leaves no exposed inside cells unconstrained by Dirichlet boundary conditions", () => {
+  const geometry = createXbscGeometryModel([
+    { position: { x: 3, y: 10.3 }, leftRadius: 4, rightRadius: 4 },
+    { position: { x: 17, y: 10.3 }, leftRadius: 4, rightRadius: 4 },
+  ], { id: "boundary-seal", degree: 1, startCap: { kind: "flat" }, endCap: { kind: "flat" } });
+  const contours = renderXbscGeometry(geometry, { baseSamples: 2, tolerance: 100 });
+  const colorModel = createXbscDiffusionColorModel(geometry, [
+    { left: RED, right: BLUE },
+    { left: RED, right: BLUE },
+  ], { id: "seal-colors" });
+  const field = renderXbscDiffusionField(geometry, contours, colorModel, {
+    width: 20,
+    height: 20,
+    cellSize: 1,
+    boundaryBandCells: 0.75,
+  });
+  for (let row = 0; row < field.height; row += 1) {
+    for (let col = 0; col < field.width; col += 1) {
+      const idx = row * field.width + col;
+      if (!field.inside[idx] || field.boundary[idx] !== "none") continue;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const nx = col + dx;
+        const ny = row + dy;
+        assert.ok(nx >= 0 && nx < field.width && ny >= 0 && ny < field.height && field.inside[ny * field.width + nx],
+          `interior cell (${col}, ${row}) has an outside 4-neighbor without a Dirichlet constraint`);
+      }
+    }
+  }
 });

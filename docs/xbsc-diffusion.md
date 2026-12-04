@@ -83,7 +83,7 @@ outputs rather than the field contract.
 
 The tracked `xbsc-diffusion.case.json` fixture uses a 320 by 200 logical surface
 and a 2-unit cell, producing a 160 by 100 field. Its exact regression values are
-2,758 interior cells, 248 fixed boundary cells, and convergence in 57 iterations
+2,749 interior cells, 305 fixed boundary cells, and convergence in 47 iterations
 at `1e-4`. Small analytical fixtures compare floating-point channel values with
 an absolute tolerance of `0.08`; identity, counts, options, and diagnostic codes
 are exact.

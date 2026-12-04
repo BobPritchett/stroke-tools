@@ -1,6 +1,6 @@
 import type { Point } from "../../data/types.js";
 import type { NumericalContour, RenderDiagnostic } from "../types.js";
-import { DbscEvaluator } from "./evaluator.js";
+import { DbscEvaluator, dbscEnvelopeFrom } from "./evaluator.js";
 import {
   DBSC_METHOD_DBSC_SVG_HEAD_ANALYTICAL,
   DBSC_METHOD_DBSC_SVG_HEAD_SIMPLE,
@@ -13,10 +13,7 @@ import {
   DBSC_SVG_V1_TAG,
   type DbscCompatibilityIdentity,
   type DbscContourResult,
-  type DbscDerivative,
   type DbscDiagnosticCode,
-  type DbscEnvelopePointPair,
-  type DbscEvaluation,
   type DbscMethodId,
   type DbscModel,
   type DbscRenderOptions,
@@ -25,6 +22,8 @@ import {
 
 export const DBSC_RENDERER_ID = "render.dbsc" as const;
 export const DBSC_RENDERER_VERSION = "0.1.0" as const;
+
+const DEGENERATE_EXTENT_EPSILON = 1e-6;
 
 const DEFAULT_OPTIONS: DbscRenderOptions = {
   methodId: DBSC_METHOD_STROKE_TOOLS_ANALYTICAL,
@@ -92,33 +91,14 @@ function compatibilityFor(methodId: DbscMethodId): DbscCompatibilityIdentity | u
   }
 }
 
-function envelopeFrom(disk: DbscEvaluation, derivative: DbscDerivative): DbscEnvelopePointPair {
-  const velocity = Math.hypot(derivative.x, derivative.y);
-  if (velocity < 1e-12) return { left: disk.center, right: disk.center, admissible: false };
-  const rawSine = -derivative.radiusRate / velocity;
-  const sine = Math.max(-1, Math.min(1, rawSine));
-  const cosine = Math.sqrt(Math.max(0, 1 - sine * sine));
-  const tangent = { x: derivative.x / velocity, y: derivative.y / velocity };
-  const normal = { x: -tangent.y, y: tangent.x };
-  const along = disk.radius * sine;
-  const across = disk.radius * cosine;
-  return {
-    left: {
-      x: disk.center.x + tangent.x * along + normal.x * across,
-      y: disk.center.y + tangent.y * along + normal.y * across,
-    },
-    right: {
-      x: disk.center.x + tangent.x * along - normal.x * across,
-      y: disk.center.y + tangent.y * along - normal.y * across,
-    },
-    admissible: Math.abs(rawSine) < 1,
-  };
-}
-
 function sampleAt(evaluator: DbscEvaluator, u: number, predecessorV1 = false): DbscSample {
-  const disk = evaluator.evaluate(u);
-  const derivative = predecessorV1 ? evaluator.predecessorV1Derivative(u) : evaluator.derivative(u);
-  return { ...disk, derivative, envelope: envelopeFrom(disk, derivative) };
+  if (predecessorV1) {
+    const disk = evaluator.evaluate(u);
+    const derivative = evaluator.predecessorV1Derivative(u);
+    return { ...disk, derivative, envelope: dbscEnvelopeFrom(disk, derivative) };
+  }
+  const { evaluation, derivative } = evaluator.evaluateWithDerivative(u);
+  return { ...evaluation, derivative, envelope: dbscEnvelopeFrom(evaluation, derivative) };
 }
 
 function curvatureAt(evaluator: DbscEvaluator, u: number, predecessorV1: boolean, threshold: number): number {
@@ -186,45 +166,85 @@ function adaptiveSamples(
   diagnostics: RenderDiagnostic<DbscDiagnosticCode>[],
 ): DbscSample[] {
   const [start, end] = evaluator.domain;
-  const initialSegments = options.baseSamples - 1;
-  const result: DbscSample[] = [];
-  const cache = new Map<number, DbscSample>();
-  const get = (u: number) => {
-    const existing = cache.get(u);
-    if (existing) return existing;
-    const value = sampleAt(evaluator, u);
-    cache.set(u, value);
-    return value;
-  };
-  const visit = (left: DbscSample, right: DbscSample, depth: number): void => {
-    const middle = get((left.u + right.u) / 2);
+  const spanCount = Math.max(1, Math.round(end - start));
+  // Ensure at least one initial sample per B-spline knot boundary (up to maxSamples) so long strokes never skip loops.
+  const initialCount = Math.min(options.maxSamples, Math.max(options.baseSamples, spanCount + 1));
+  const initialSegments = Math.max(1, initialCount - 1);
+
+  interface Segment {
+    readonly left: DbscSample;
+    readonly right: DbscSample;
+    readonly middle: DbscSample;
+    readonly error: number;
+    readonly depth: number;
+  }
+
+  const measureSegment = (left: DbscSample, right: DbscSample, depth: number): Segment => {
+    const middle = sampleAt(evaluator, (left.u + right.u) / 2);
     const error = Math.max(
       pointSegmentDistance(middle.center, left.center, right.center),
       pointSegmentDistance(middle.envelope.left, left.envelope.left, right.envelope.left),
       pointSegmentDistance(middle.envelope.right, left.envelope.right, right.envelope.right),
       Math.abs(middle.radius - (left.radius + right.radius) / 2),
     );
-    if (error > options.tolerance && depth < options.maxDepth && result.length + cache.size < options.maxSamples) {
-      visit(left, middle, depth + 1);
-      visit(middle, right, depth + 1);
-      return;
+    return { left, right, middle, error, depth };
+  };
+
+  let segments: Segment[] = [];
+  let prev = sampleAt(evaluator, start);
+  for (let i = 0; i < initialSegments; i += 1) {
+    const next = sampleAt(evaluator, start + ((i + 1) / initialSegments) * (end - start));
+    segments.push(measureSegment(prev, next, 0));
+    prev = next;
+  }
+
+  let sampleCount = initialCount;
+  // Refine breadth-first (level by level, prioritizing largest error when approaching maxSamples)
+  // so long strokes refine evenly from start to end instead of starving the tail.
+  for (let level = 0; level < options.maxDepth && sampleCount < options.maxSamples; level += 1) {
+    const toRefine: number[] = [];
+    for (let i = 0; i < segments.length; i += 1) {
+      if (segments[i]!.error > options.tolerance && segments[i]!.depth < options.maxDepth) {
+        toRefine.push(i);
+      }
     }
-    if (error > options.tolerance) {
+    if (toRefine.length === 0) break;
+    const budget = options.maxSamples - sampleCount;
+    let refineSet: Set<number> | null = null;
+    if (toRefine.length > budget) {
+      toRefine.sort((a, b) => segments[b]!.error - segments[a]!.error);
+      refineSet = new Set(toRefine.slice(0, budget));
+    }
+    const nextSegments: Segment[] = [];
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i]!;
+      const shouldSplit = seg.error > options.tolerance
+        && seg.depth < options.maxDepth
+        && (refineSet === null || refineSet.has(i));
+      if (shouldSplit) {
+        sampleCount += 1;
+        nextSegments.push(measureSegment(seg.left, seg.middle, seg.depth + 1));
+        nextSegments.push(measureSegment(seg.middle, seg.right, seg.depth + 1));
+      } else {
+        nextSegments.push(seg);
+      }
+    }
+    segments = nextSegments;
+  }
+
+  const result: DbscSample[] = [];
+  for (const seg of segments) {
+    if (seg.error > options.tolerance) {
       diagnostics.push({
         code: "approximation.tolerance-not-met",
         severity: "warning",
-        parameterRanges: [{ start: left.u, end: right.u }],
-        details: { measuredError: error, tolerance: options.tolerance, maxDepth: options.maxDepth },
+        parameterRanges: [{ start: seg.left.u, end: seg.right.u }],
+        details: { measuredError: seg.error, tolerance: options.tolerance, maxDepth: options.maxDepth },
       });
     }
-    result.push(left);
-  };
-  for (let segment = 0; segment < initialSegments; segment += 1) {
-    const left = get(start + segment / initialSegments * (end - start));
-    const right = get(start + (segment + 1) / initialSegments * (end - start));
-    visit(left, right, 0);
+    result.push(seg.left);
   }
-  result.push(get(end));
+  if (segments.length > 0) result.push(segments.at(-1)!.right);
   return result;
 }
 
@@ -238,16 +258,21 @@ function skinningSamples(
   const all = Array.from({ length: count }, (_, index) => sampleAt(evaluator, start + index / (count - 1) * (end - start)));
   const margin = options.admissibilityMargin || 0.01;
   let rangeStart: number | undefined;
-  for (const sample of all) {
-    const admissible = evaluator.isAdmissible(sample.u, margin);
-    if (!admissible && rangeStart === undefined) rangeStart = sample.u;
-    if (admissible && rangeStart !== undefined) {
-      diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: sample.u }] });
-      rangeStart = undefined;
+  const admissible: DbscSample[] = [];
+  for (let index = 0; index < all.length; index += 1) {
+    const sample = all[index]!;
+    const ok = Math.abs(sample.derivative.radiusRate) < Math.hypot(sample.derivative.x, sample.derivative.y) * (1 - margin);
+    if (ok) {
+      admissible.push(sample);
+      if (rangeStart !== undefined) {
+        diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: all[index - 1]!.u }] });
+        rangeStart = undefined;
+      }
+    } else if (rangeStart === undefined) {
+      rangeStart = sample.u;
     }
   }
   if (rangeStart !== undefined) diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end }] });
-  const admissible = all.filter((sample) => evaluator.isAdmissible(sample.u, margin));
   if (admissible.length >= 2) return admissible;
 
   diagnostics.push({
@@ -323,9 +348,11 @@ function circleTangents(first: DbscSample, second: DbscSample): {
 function skinningSides(
   samples: readonly DbscSample[],
   diagnostics: RenderDiagnostic<DbscDiagnosticCode>[],
-): { left: Point[]; right: Point[] } {
+): { left: Point[]; right: Point[]; firstSample?: DbscSample; lastSample?: DbscSample } {
   const left: Point[] = [];
   const right: Point[] = [];
+  let firstSample: DbscSample | undefined;
+  let lastSample: DbscSample | undefined;
   for (let index = 0; index < samples.length - 1; index += 1) {
     const first = samples[index]!;
     const second = samples[index + 1]!;
@@ -339,13 +366,15 @@ function skinningSides(
       continue;
     }
     if (left.length === 0) {
+      firstSample = first;
       left.push(tangents.leftFirst);
       right.push(tangents.rightFirst);
     }
+    lastSample = second;
     left.push(tangents.leftSecond);
     right.push(tangents.rightSecond);
   }
-  return { left, right };
+  return { left, right, ...(firstSample ? { firstSample } : {}), ...(lastSample ? { lastSample } : {}) };
 }
 
 function normalizedPositive(angle: number): number {
@@ -360,16 +389,28 @@ function arcThrough(
   to: Point,
   through: Point,
   segments: number,
+  includeEnd: boolean,
 ): Point[] {
+  if (radius <= 1e-12) return includeEnd ? [to] : [];
   const fromAngle = Math.atan2(from.y - center.y, from.x - center.x);
   const toAngle = Math.atan2(to.y - center.y, to.x - center.x);
   const throughAngle = Math.atan2(through.y - center.y, through.x - center.x);
   const counterclockwiseTotal = normalizedPositive(toAngle - fromAngle);
   const counterclockwiseThrough = normalizedPositive(throughAngle - fromAngle);
-  const delta = counterclockwiseThrough <= counterclockwiseTotal + 1e-12
-    ? counterclockwiseTotal
-    : counterclockwiseTotal - Math.PI * 2;
-  return Array.from({ length: segments }, (_, index) => {
+  let delta: number;
+  if (counterclockwiseTotal <= 1e-12) {
+    // Coincident endpoints (inadmissible end disk): sweep full circle if opposite the tip, else nothing.
+    if (Math.abs(counterclockwiseThrough) <= 1e-9 || Math.abs(counterclockwiseThrough - Math.PI * 2) <= 1e-9) {
+      return includeEnd ? [to] : [];
+    }
+    delta = -Math.PI * 2;
+  } else {
+    delta = counterclockwiseThrough <= counterclockwiseTotal + 1e-12
+      ? counterclockwiseTotal
+      : counterclockwiseTotal - Math.PI * 2;
+  }
+  const count = includeEnd ? segments : segments - 1;
+  return Array.from({ length: count }, (_, index) => {
     const angle = fromAngle + delta * ((index + 1) / segments);
     return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
   });
@@ -394,16 +435,29 @@ function contour(id: string, points: readonly Point[]): NumericalContour {
   };
 }
 
-function segmentIntersection(a: Point, b: Point, c: Point, d: Point, tolerance: number): Point | undefined {
-  const ab = { x: b.x - a.x, y: b.y - a.y };
-  const cd = { x: d.x - c.x, y: d.y - c.y };
-  const denominator = ab.x * cd.y - ab.y * cd.x;
-  if (Math.abs(denominator) <= tolerance) return undefined;
-  const ac = { x: c.x - a.x, y: c.y - a.y };
-  const first = (ac.x * cd.y - ac.y * cd.x) / denominator;
-  const second = (ac.x * ab.y - ac.y * ab.x) / denominator;
-  if (first <= tolerance || first >= 1 - tolerance || second <= tolerance || second >= 1 - tolerance) return undefined;
-  return { x: a.x + first * ab.x, y: a.y + first * ab.y };
+function segmentIntersection(a: Point, b: Point, c: Point, d: Point): Point | undefined {
+  if (
+    Math.max(a.x, b.x) < Math.min(c.x, d.x) ||
+    Math.max(c.x, d.x) < Math.min(a.x, b.x) ||
+    Math.max(a.y, b.y) < Math.min(c.y, d.y) ||
+    Math.max(c.y, d.y) < Math.min(a.y, b.y)
+  ) {
+    return undefined;
+  }
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const cdx = d.x - c.x;
+  const cdy = d.y - c.y;
+  const denominator = abx * cdy - aby * cdx;
+  const scale = Math.hypot(abx, aby) * Math.hypot(cdx, cdy);
+  if (scale === 0 || Math.abs(denominator) <= scale * 1e-12) return undefined;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const first = (acx * cdy - acy * cdx) / denominator;
+  const second = (acx * aby - acy * abx) / denominator;
+  const paramEps = 1e-9;
+  if (first < -paramEps || first > 1 + paramEps || second < -paramEps || second > 1 + paramEps) return undefined;
+  return { x: a.x + first * abx, y: a.y + first * aby };
 }
 
 function addGeometryDiagnostics(
@@ -411,33 +465,70 @@ function addGeometryDiagnostics(
   closed: boolean,
   options: DbscRenderOptions,
   diagnostics: RenderDiagnostic<DbscDiagnosticCode>[],
+  skipCuspScan = false,
 ): void {
-  let rangeStart: number | undefined;
-  for (let index = 0; index < samples.length; index += 1) {
-    const admissible = samples[index]!.envelope.admissible &&
-      Math.abs(samples[index]!.derivative.radiusRate) < Math.hypot(samples[index]!.derivative.x, samples[index]!.derivative.y) * (1 - options.admissibilityMargin);
-    if (!admissible && rangeStart === undefined) rangeStart = samples[index]!.u;
-    if (admissible && rangeStart !== undefined) {
-      diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: samples[index - 1]!.u }] });
-      rangeStart = undefined;
+  if (!skipCuspScan) {
+    let rangeStart: number | undefined;
+    for (let index = 0; index < samples.length; index += 1) {
+      const sample = samples[index]!;
+      const admissible = sample.envelope.admissible &&
+        Math.abs(sample.derivative.radiusRate) < Math.hypot(sample.derivative.x, sample.derivative.y) * (1 - options.admissibilityMargin);
+      if (!admissible && rangeStart === undefined) rangeStart = sample.u;
+      if (admissible && rangeStart !== undefined) {
+        diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: samples[index - 1]!.u }] });
+        rangeStart = undefined;
+      }
     }
+    if (rangeStart !== undefined) diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: samples.at(-1)!.u }] });
   }
-  if (rangeStart !== undefined) diagnostics.push({ code: "geometry.cusp", severity: "warning", parameterRanges: [{ start: rangeStart, end: samples.at(-1)!.u }] });
 
-  const points = samples.map(({ center }) => center);
-  for (let first = 0; first < points.length - 1; first += 1) {
-    for (let second = first + 2; second < points.length - 1; second += 1) {
-      if (closed && first === 0 && second === points.length - 2) continue;
-      const point = segmentIntersection(points[first]!, points[first + 1]!, points[second]!, points[second + 1]!, options.tolerance * 1e-3);
-      if (point) diagnostics.push({
-        code: "geometry.self-intersection",
-        severity: "warning",
-        points: [point],
-        parameterRanges: [
-          { start: samples[first]!.u, end: samples[first + 1]!.u },
-          { start: samples[second]!.u, end: samples[second + 1]!.u },
-        ],
-      });
+  const segmentCount = samples.length - 1;
+  if (segmentCount < 3) return;
+  const minX = new Float64Array(segmentCount);
+  const maxX = new Float64Array(segmentCount);
+  const minY = new Float64Array(segmentCount);
+  const maxY = new Float64Array(segmentCount);
+  for (let i = 0; i < segmentCount; i += 1) {
+    const a = samples[i]!.center;
+    const b = samples[i + 1]!.center;
+    minX[i] = a.x < b.x ? a.x : b.x;
+    maxX[i] = a.x > b.x ? a.x : b.x;
+    minY[i] = a.y < b.y ? a.y : b.y;
+    maxY[i] = a.y > b.y ? a.y : b.y;
+  }
+  const order = Array.from({ length: segmentCount }, (_, i) => i).sort((a, b) => minX[a]! - minX[b]!);
+  const reportedPoints: Point[] = [];
+  for (let i = 0; i < segmentCount; i += 1) {
+    const first = order[i]!;
+    const fMaxX = maxX[first]!;
+    const fMinY = minY[first]!;
+    const fMaxY = maxY[first]!;
+    for (let j = i + 1; j < segmentCount; j += 1) {
+      const second = order[j]!;
+      if (minX[second]! > fMaxX) break;
+      if (maxY[second]! < fMinY || minY[second]! > fMaxY) continue;
+      const low = first < second ? first : second;
+      const high = first < second ? second : first;
+      if (high - low < 2) continue;
+      if (closed && low === 0 && high === segmentCount - 1) continue;
+      const point = segmentIntersection(
+        samples[low]!.center,
+        samples[low + 1]!.center,
+        samples[high]!.center,
+        samples[high + 1]!.center,
+      );
+      if (point && !reportedPoints.some((existing) => Math.hypot(existing.x - point.x, existing.y - point.y) <= 1e-7)) {
+        reportedPoints.push(point);
+        diagnostics.push({
+          code: "geometry.self-intersection",
+          severity: "warning",
+          points: [point],
+          parameterRanges: [
+            { start: samples[low]!.u, end: samples[low + 1]!.u },
+            { start: samples[high]!.u, end: samples[high + 1]!.u },
+          ],
+        });
+      }
     }
   }
 }
@@ -498,9 +589,10 @@ export function renderDbsc(
   }
 
   let samples: DbscSample[];
+  const isSkinning = resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_SKINNING;
   if (resolved.methodId === DBSC_METHOD_DBSC_SVG_V1_TO_SVG_PATH) {
     samples = predecessorSamples(evaluator, resolved, "v1");
-  } else if (resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_SKINNING) {
+  } else if (isSkinning) {
     samples = skinningSamples(evaluator, resolved, diagnostics);
   } else if (resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_SIMPLE || resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_ANALYTICAL) {
     samples = predecessorSamples(evaluator, resolved, "head");
@@ -508,7 +600,7 @@ export function renderDbsc(
     samples = adaptiveSamples(evaluator, resolved, diagnostics);
   }
 
-  addGeometryDiagnostics(samples, model.closed, resolved, diagnostics);
+  addGeometryDiagnostics(samples, model.closed, resolved, diagnostics, isSkinning);
   const centerBounds = samples.reduce((bounds, sample) => ({
     minX: Math.min(bounds.minX, sample.center.x),
     minY: Math.min(bounds.minY, sample.center.y),
@@ -518,19 +610,20 @@ export function renderDbsc(
   const centerExtent = Math.hypot(centerBounds.maxX - centerBounds.minX, centerBounds.maxY - centerBounds.minY);
   let outerContours: NumericalContour[] = [];
   let holes: DbscContourResult["holes"] = [];
-  if (centerExtent <= resolved.tolerance) {
+  if (centerExtent <= DEGENERATE_EXTENT_EPSILON) {
     const sample = samples[0]!;
-    const points = circleMark(sample.center, sample.radius, resolved.capSegments);
+    const maxRadius = samples.reduce((best, candidate) => Math.max(best, candidate.radius), sample.radius);
+    const points = circleMark(sample.center, maxRadius, resolved.capSegments);
     outerContours = [contour(`${model.id}:outer:0`, points)];
     diagnostics.push({ code: "geometry.degenerate-trajectory", severity: "info", points: [sample.center], details: { resolution: "disk-mark" } });
   } else {
-    const sides = resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_SKINNING
+    const sides: { left: Point[]; right: Point[]; firstSample?: DbscSample; lastSample?: DbscSample } = isSkinning
       ? skinningSides(samples, diagnostics)
       : resolved.methodId === DBSC_METHOD_DBSC_SVG_V1_TO_SVG_PATH
         ? predecessorV1Sides(samples, evaluator)
         : resolved.methodId === DBSC_METHOD_DBSC_SVG_HEAD_SIMPLE
-        ? simpleSides(samples)
-        : analyticalSides(samples);
+          ? simpleSides(samples)
+          : analyticalSides(samples);
     if (sides.left.length === 0 || sides.right.length === 0) {
       diagnostics.push({
         code: "solver.admissibility-failure",
@@ -554,19 +647,21 @@ export function renderDbsc(
     } else if (model.closed) {
       outerContours = [contour(`${model.id}:outer:0`, [...sides.left, ...sides.right.slice().reverse()])];
     } else {
-      const first = samples[0]!;
-      const last = samples.at(-1)!;
+      const first = sides.firstSample ?? samples[0]!;
+      const last = sides.lastSample ?? samples.at(-1)!;
+      const endSpeed = Math.max(1e-12, Math.hypot(last.derivative.x, last.derivative.y));
+      const startSpeed = Math.max(1e-12, Math.hypot(first.derivative.x, first.derivative.y));
       const endTip = {
-        x: last.center.x + last.derivative.x / Math.max(1e-12, Math.hypot(last.derivative.x, last.derivative.y)) * last.radius,
-        y: last.center.y + last.derivative.y / Math.max(1e-12, Math.hypot(last.derivative.x, last.derivative.y)) * last.radius,
+        x: last.center.x + (last.derivative.x / endSpeed) * last.radius,
+        y: last.center.y + (last.derivative.y / endSpeed) * last.radius,
       };
       const startTip = {
-        x: first.center.x - first.derivative.x / Math.max(1e-12, Math.hypot(first.derivative.x, first.derivative.y)) * first.radius,
-        y: first.center.y - first.derivative.y / Math.max(1e-12, Math.hypot(first.derivative.x, first.derivative.y)) * first.radius,
+        x: first.center.x - (first.derivative.x / startSpeed) * first.radius,
+        y: first.center.y - (first.derivative.y / startSpeed) * first.radius,
       };
-      const endCap = arcThrough(last.center, last.radius, sides.left.at(-1)!, sides.right.at(-1)!, endTip, resolved.capSegments);
+      const endCap = arcThrough(last.center, last.radius, sides.left.at(-1)!, sides.right.at(-1)!, endTip, resolved.capSegments, true);
       const rightBack = sides.right.slice(0, -1).reverse();
-      const startCap = arcThrough(first.center, first.radius, sides.right[0]!, sides.left[0]!, startTip, resolved.capSegments);
+      const startCap = arcThrough(first.center, first.radius, sides.right[0]!, sides.left[0]!, startTip, resolved.capSegments, false);
       outerContours = [contour(`${model.id}:outer:0`, [...sides.left, ...endCap, ...rightBack, ...startCap])];
     }
   }

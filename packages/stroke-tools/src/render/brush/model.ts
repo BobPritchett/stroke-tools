@@ -53,9 +53,13 @@ export function buildStampedBrushModel(
     return distance;
   });
   const totalDistance = distances.at(-1) ?? 0;
+  const rawBySequence = new Map(raw.samples.map((sample) => [sample.sequence, sample]));
+  const velocityBySequence = velocity
+    ? new Map(velocity.samples.map((sample) => [sample.sequence, sample]))
+    : undefined;
   const trajectory = normalized.samples.map((sample, index) => {
-    const rawSample = raw.samples.find(({ sequence }) => sequence === sample.sequence);
-    const velocitySample = velocity?.samples.find(({ sequence }) => sequence === sample.sequence);
+    const rawSample = rawBySequence.get(sample.sequence);
+    const velocitySample = velocityBySequence?.get(sample.sequence);
     return {
       sourceSampleId: sample.sourceId,
       sequence: sample.sequence,

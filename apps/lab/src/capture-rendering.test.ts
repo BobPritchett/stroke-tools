@@ -2,7 +2,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, test } from "vitest";
 
-import { RECORDING_SCHEMA_ID, RECORDING_SCHEMA_VERSION, type StrokeRecording } from "stroke-tools/data";
+import {
+  LAB_CASE_SCHEMA_ID,
+  LAB_CASE_SCHEMA_VERSION,
+  RECORDING_SCHEMA_ID,
+  RECORDING_SCHEMA_VERSION,
+  type LabCase,
+  type StrokeRecording,
+} from "stroke-tools/data";
 
 import { CaptureWorkspace } from "./CaptureWorkspace";
 import { LAB_CAPTURE_RENDERERS, renderLabCapture, resolveLabCapturePressure, type LabCaptureRenderer } from "./capture-rendering";
@@ -90,9 +97,24 @@ describe("Lab capture rendering", () => {
     expect(JSON.stringify(source)).toBe(before);
   });
 
-  test("review mode defaults follow the tracked case model and diagnostics retain messages", () => {
+  test("review mode defaults follow tracked pipelines for lab cases and centerline-profile for raw recordings", () => {
     const source = mouseRecording();
     expect(initialLabReviewMode(source)).toBe("centerline-profile");
+    const labCase: LabCase = {
+      schema: LAB_CASE_SCHEMA_ID,
+      schemaVersion: LAB_CASE_SCHEMA_VERSION,
+      kind: "stroke-lab-case",
+      id: "case-test",
+      title: "Test case",
+      tags: [],
+      recording: source,
+      pipeline: {
+        processors: [],
+        model: { kind: "xbsc-diffusion", options: {} },
+        renderer: { id: "render.xbsc.diffusion-grid", version: "0.1.0", options: {} },
+      },
+    };
+    expect(initialLabReviewMode(labCase)).toBe("pipeline");
     const preview = renderLabCapture(source, { renderer: "dbsc", widthPattern: "pressure", nominalWidth: 30, color: "default" });
     const diagnostics = collectLabReviewDiagnostics(preview, null, null, null);
     expect(diagnostics.every(({ message }) => message.length > 0)).toBe(true);

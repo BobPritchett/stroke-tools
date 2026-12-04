@@ -13,6 +13,12 @@ export default defineConfig({
       "stroke-tools/input": fileURLToPath(
         new URL("../../packages/stroke-tools/src/input.ts", import.meta.url),
       ),
+      "stroke-tools/fit": fileURLToPath(
+        new URL("../../packages/stroke-tools/src/fit.ts", import.meta.url),
+      ),
+      "stroke-tools/react": fileURLToPath(
+        new URL("../../packages/stroke-tools/src/react.ts", import.meta.url),
+      ),
       "stroke-tools/render/profile": fileURLToPath(
         new URL("../../packages/stroke-tools/src/render-profile.ts", import.meta.url),
       ),

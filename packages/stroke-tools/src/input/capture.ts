@@ -171,7 +171,12 @@ export class PointerCaptureSession {
       maximumTime: -Infinity,
     };
     this.active.set(event.pointerId, stroke);
-    this.ingest(stroke, event, "down");
+    try {
+      this.ingest(stroke, event, "down");
+    } catch (error) {
+      this.active.delete(event.pointerId);
+      throw error;
+    }
   }
 
   rawUpdate(event: DispatchedPointerEvent): void {

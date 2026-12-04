@@ -3,8 +3,7 @@ import { useState } from "react";
 
 import type { StrokeRecording } from "stroke-tools/data";
 import { exportRecordingLocally } from "stroke-tools/input";
-
-import { CapturePanel } from "../../capture/src/CapturePanel";
+import { CapturePanel } from "stroke-tools/react";
 
 export interface CaptureWorkspaceProps {
   readonly open: boolean;
@@ -40,14 +39,13 @@ export function CaptureWorkspace({ open, onClose, onUseRecording }: CaptureWorks
     <div className="lab-capture-overlay" role="dialog" aria-modal="true" aria-label="Capture a pointer recording">
       <section className="lab-capture-dialog">
         <header className="lab-capture-header">
-          <div><h2>Capture in Lab</h2><p>The same local-memory capture workspace used by the standalone app.</p></div>
+          <h2>Capture</h2>
           <button type="button" onClick={close} aria-label="Close capture"><X size={18} /></button>
         </header>
         <div className="lab-capture-panel">
           <CapturePanel onRecordingChange={setRecording} />
         </div>
         <footer className="lab-capture-footer">
-          <p>Draw immediately, switch renderers at any time, and use Edit for renderer-specific derived controls. Raw captured samples remain immutable.</p>
           {recording ? <div className="lab-capture-result">
             <span><Check size={14} /> {recording.strokes.length} validated {recording.strokes.length === 1 ? "stroke" : "strokes"}</span>
             <button type="button" onClick={() => downloadRecording(recording)}><Download size={14} /> Download</button>

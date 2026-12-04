@@ -44,14 +44,27 @@ export function calculateVelocity(
       });
       const samples: VelocitySample[] = [];
       let previousResolved: { readonly speed: number; readonly time: number } | undefined;
+      let sumX = 0;
+      let sumY = 0;
+      let validCount = 0;
+      const winSize = resolved.smoothingWindow;
       for (const [index, sample] of stroke.samples.entries()) {
-        const window = instantaneous
-          .slice(Math.max(0, index - resolved.smoothingWindow + 1), index + 1)
-          .filter((value): value is { readonly x: number; readonly y: number } => value !== undefined);
-        const velocity = window.length === 0 ? undefined : {
-          x: window.reduce((sum, value) => sum + value.x, 0) / window.length,
-          y: window.reduce((sum, value) => sum + value.y, 0) / window.length,
-        };
+        const entering = instantaneous[index];
+        if (entering !== undefined) {
+          sumX += entering.x;
+          sumY += entering.y;
+          validCount += 1;
+        }
+        const leavingIndex = index - winSize;
+        if (leavingIndex >= 0) {
+          const leaving = instantaneous[leavingIndex];
+          if (leaving !== undefined) {
+            sumX -= leaving.x;
+            sumY -= leaving.y;
+            validCount -= 1;
+          }
+        }
+        const velocity = validCount === 0 ? undefined : { x: sumX / validCount, y: sumY / validCount };
         const speed = velocity === undefined ? undefined : Math.hypot(velocity.x, velocity.y);
         const elapsedSincePrevious = previousResolved === undefined ? 0 : sample.time - previousResolved.time;
         const acceleration = speed === undefined || previousResolved === undefined || elapsedSincePrevious <= 0

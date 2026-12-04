@@ -61,13 +61,13 @@ export interface ConstantWidthProfile {
 
 export interface KnotWidthProfile {
   readonly kind: "knots";
-  readonly interpolation: "linear";
+  readonly interpolation: "linear" | "smooth";
   readonly knots: readonly SymmetricProfileKnot[];
 }
 
 export interface AsymmetricKnotProfile {
   readonly kind: "asymmetric-knots";
-  readonly interpolation: "linear";
+  readonly interpolation: "linear" | "smooth";
   readonly knots: readonly AsymmetricProfileKnot[];
 }
 
